@@ -45,7 +45,11 @@ ready, a theme change does not rewrite the stored PDF. The report page displays
 the saved PDF and offers the same bytes for download.
 
 The worker retries temporary Scoring failures and recovers interrupted jobs from
-the database. Permanent validation failures appear as a failed report status.
+the database. It saves the accepted Scoring job ID before its first poll and
+uses that ID on restart. If the connection drops during submission, the original
+idempotency key recovers the same job. A restart during PDF save leases the
+stored report content again and issues the artifact without rerunning the
+agents. Permanent validation failures appear as a failed report status.
 When generated text is marked `REVIEW_REQUIRED`, the worker preserves that
 historical review and queues a successor generation from the same frozen,
 clinically approved assessment source. Each successor uses a fresh Scoring

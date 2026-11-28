@@ -4,9 +4,9 @@ import { GeneratedReportService } from "./generated-report";
 
 // Exercise the service reservation boundary without starting Scoring. This small
 // database double applies the queried request/status filters to stored rows.
-function reservation(status: string, sameKey = false, ageMs = 60_000, olderQueued = false) {
+function reservation(status: string, sameKey = false, ageMs = 60_000, olderQueued = false, approved = false) {
   const existing = { id: "previous-report", status, requestKey: sameKey ? "requested-key" : "automatic-key",
-    sourceFingerprint: "fingerprint", updatedAt: new Date(Date.now() - ageMs), attemptCount: 1 };
+    sourceFingerprint: approved ? "fingerprint-approved" : "fingerprint", updatedAt: new Date(Date.now() - ageMs), attemptCount: 1 };
   const stored = [existing, ...(olderQueued ? [{ ...existing, id: "older-orphan", status: "QUEUED", requestKey: "orphan-key" }] : [])];
   const writes: any[] = [];
   let claim: any;
@@ -38,7 +38,8 @@ function reservation(status: string, sameKey = false, ageMs = 60_000, olderQueue
   } as any);
   (service as any).clinical = async () => assessment;
   (service as any).source = () => ({ submissionId: "submission", confirmedToxicityIds: [] });
-  (service as any).currentFingerprint = () => "fingerprint";
+  (service as any).currentFingerprint = (_row: unknown, _checksum: string, decision?: { reportFormat?: string }) =>
+    decision?.reportFormat === "approved_niq" ? "fingerprint-approved" : "fingerprint";
   return { service, writes, existing, get claim() { return claim; } };
 }
 
@@ -62,8 +63,17 @@ describe("report generation reservation coordination", () => {
     await expect(run.service.generate({} as any, "org", "assessment", { requestKey: "requested-key" }, {} as any))
       .rejects.toThrow("Reservation inspected");
     expect(run.claim.reportId).toBe("previous-report");
+    expect(run.claim.decision.reportFormat).toBeUndefined();
     expect(run.writes).toHaveLength(1);
     expect(run.writes[0]).toMatchObject({ id: "previous-report", values: { status: "GENERATING" } });
+  });
+
+  test("new approved layout requests keep that format and upstream request ID on restart", async () => {
+    const run = reservation("QUEUED", true, 60_000, false, true);
+    await expect(run.service.generate({} as any, "org", "assessment", { requestKey: "requested-key" }, {} as any))
+      .rejects.toThrow("Reservation inspected");
+    expect(run.claim).toMatchObject({ reportId: "previous-report", decision: { reportFormat: "approved_niq" } });
+    expect(run.writes[0]).toMatchObject({ id: "previous-report", values: { sourceFingerprint: "fingerprint-approved" } });
   });
 
   test("a newer ready report supersedes historical orphaned queued attempts", async () => {
@@ -80,6 +90,7 @@ describe("report generation reservation coordination", () => {
       await expect(run.service.generate({} as any, "org", "assessment", { requestKey: "requested-key" }, {} as any))
         .rejects.toThrow("Reservation inspected");
       expect(run.claim.reportId).not.toBe("previous-report");
+      expect(run.claim.decision.reportFormat).toBe("approved_niq");
       expect(run.writes).toHaveLength(1);
     }
   });

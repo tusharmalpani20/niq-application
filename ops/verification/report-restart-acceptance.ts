@@ -1,6 +1,7 @@
 /** Explicit synthetic-only acceptance drill. stdin: {url, outputDirectory}.
  * Requires an empty, migrated fixture_app DB on loopback. Never reads runtime env.
- * Kills real Bun worker processes at durable queue, Scoring wait and PDF-save boundaries.
+ * Kills real Bun workers before submission, across the submission handshake,
+ * while polling the checkpointed Scoring job, and during PDF save.
  * Scoring responses are frozen local data. Production orchestration and PDF rendering run unchanged.
  */
 import assert from "node:assert/strict";
@@ -12,7 +13,6 @@ import { createEntityId } from "../../packages/domain/src";
 import { AssessmentWorkflowService } from "../../apps/api/src/services/assessment-workflow";
 import { PostgresApplicationService } from "../../apps/api/src/services/postgres-application";
 import { GeneratedReportService, AUTOMATIC_REPORT_KEY_PREFIX } from "../../apps/api/src/services/generated-report";
-import { reportSourceFingerprint } from "../../apps/api/src/services/report-source-fingerprint";
 import * as tables from "../../apps/api/src/db/schema";
 import { renderGeneratedReportPdf } from "../../apps/api/src/services/report-pdf";
 const require = createRequire(new URL("../../apps/api/package.json", import.meta.url));
@@ -34,8 +34,9 @@ const packet = {
   ruleVersionId: rule, checksum, model: "synthetic-frozen-response", promptVersion: "acceptance-only", schemaVersion: 4,
   classification: { id: "moderate", label: "Moderate risk" }, issues: [],
   narrative: Object.fromEntries(["overview", "keyFindings", "actionSummary", "monitoringSummary", "overallSummary", "nutritionAdvice", "treatmentAdvice", "conditionAdvice", "effectsAdvice", "redFlagsAdvice", "foodSafetyAdvice"].map(field =>
-    [field, { text: field === "overview" ? "Synthetic nutritional assessment for process recovery verification." : "", evidenceIds: ["fact:niq_risk"] }])),
+    [field, field === "overview" ? {text: "Synthetic nutritional assessment for process recovery verification.", evidenceIds: ["fact:niq_risk"]} : { text: "", evidenceIds: [] }])),
   guidance: { nutritionInterventions: [], toxicityInterventions: [], possibleToxicities: [], classGuidance: [],
+    approvedSections: { version: 1, drugClassRows: [], references: [] },
     carePlan: { nutritionalStatus: "well_nourished", statusModifiers: [], treatmentGuidance: [], coMorbidities: [], products: { status: "none", plans: [], notes: [] } } },
 };
 function makeService(metadata: any, pause = "") {
@@ -51,13 +52,18 @@ function makeService(metadata: any, pause = "") {
       if (init?.method === "POST") {
         const request = JSON.parse(String(init.body));
         await client`insert into qa_stub_jobs (id,calls) values (${request.idempotencyKey},1) on conflict(id) do update set calls=qa_stub_jobs.calls+1`;
-        if (pause === "generating") {
-          await writeFile(join(input.outputDirectory, "worker-phase"), "generating");
+        if (pause === "submitting") {
+          await writeFile(join(input.outputDirectory, "worker-phase"), "submitting");
           await never();
         }
-        return Response.json({ runId: packet.runId, status: "QUEUED" }, { status: 202 });
+        return Response.json({ runId: "synthetic-job", status: "QUEUED" }, { status: 202 });
       }
-      return Response.json({ runId: packet.runId, status: "READY", response: packet });
+      assert(new URL(String(url)).pathname.endsWith("/jobs/synthetic-job"));
+      if (pause === "generating") {
+        await writeFile(join(input.outputDirectory, "worker-phase"), "generating");
+        await never();
+      }
+      return Response.json({ runId: "synthetic-job", status: "READY", response: packet });
     }, identity: {} as any });
   return { service, reports: new GeneratedReportService(service) };
 }
@@ -121,12 +127,10 @@ try {
     await client`create table qa_stub_jobs (id text primary key, calls int not null)`;
     const original = await reports.downloadPdf(metadata.allowed, metadata.org, metadata.assessment);
     const results: object[] = [];
-    for (const pause of ["queued", "generating", "saving"]) {
+    for (const pause of ["queued", "submitting", "generating", "saving"]) {
       const report = createEntityId(), requestKey = `${AUTOMATIC_REPORT_KEY_PREFIX}${pause}`;
       await db.insert(tables.generatedReports).values({ id: report, organizationId: metadata.org, assessmentId: metadata.assessment,
-        patientId: metadata.patient, submissionId: metadata.submission, requestKey, status: "QUEUED",
-        sourceFingerprint: reportSourceFingerprint(assessment, review, checksum,
-          { productStageChoice: null, plannedTreatmentStartDate: null, confirmedToxicityIds: [] })! });
+        patientId: metadata.patient, submissionId: metadata.submission, requestKey, status: "QUEUED", sourceFingerprint: "" });
       await writeFile(join(input.outputDirectory, "worker-phase"), "");
       if (pause === "saving") {
         await client.unsafe("create function qa_pause_pdf_save() returns trigger language plpgsql as $$ begin perform pg_sleep(60); return NEW; end $$");
@@ -173,7 +177,8 @@ try {
       const [artifact] = await client`select sha256 from generated_report_artifacts where report_id=${report}`;
       const [jobs] = await client`select count(*)::int as n,max(calls)::int as submissions from qa_stub_jobs where id=${report}`;
       assert.equal(count.n, 1); assert.equal(artifacts.n, 1); assert.equal(jobs.n, 1);
-      assert.equal(jobs.submissions, pause === "generating" ? 2 : 1, "Completed-request replay must not contact Scoring again");
+      assert.equal(jobs.submissions, pause === "submitting" ? 2 : 1, "Checkpointed jobs must resume without another submission");
+      assert.equal(current.runId, packet.runId, "Completed report must retain the finished Scoring run");
       assert.equal(artifact.sha256, download.sha256, "Download must select this recovered report's exact artifact");
       await writeFile(join(input.outputDirectory, `${pause}-recovered.pdf`), download.pdf);
       results.push({ stage: pause, actualProcessKilled: true, status: current.status, reportRows: count.n, artifactRows: artifacts.n,

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { AssessmentRiskColor } from "./assessment-workflow";
+import type { ApprovedReportEditorial, ApprovedReportSections } from "./approved-report";
+import type { AssessmentRiskColor, assessmentRiskCategorySchema } from "./assessment-workflow";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value);
 export const generateReportInputSchema = z.object({
@@ -62,6 +63,7 @@ export type GeneratedReportSection = {
 };
 export type GeneratedReportProductPlan = {
   id: string;
+  stage?: "pre_conditioning" | "during_treatment" | "post_treatment" | "surgical";
   duration: string;
   durationAmount?: number;
   items: Array<{
@@ -86,7 +88,11 @@ export type GeneratedReport = {
   assessment: { id: string; reference: string; facilityName?: string | null; completedAt: string; recordedAt?: string; submissionId: string; scoreRevision: number; ruleVersionId: string; checksum: string };
   /** Applicable, non-calculated questions in the submitted assessment. */
   assessmentAnswerCoverage?: { answered: number; total: number };
+  /** Missing inputs relevant to the approved report, derived from the frozen submission. */
+  missingReportInputs?: string[];
   classification: { id: string; label: string; score: number; color?: AssessmentRiskColor };
+  /** Bands from the version that scored the frozen submission. */
+  riskCategories?: Array<z.infer<typeof assessmentRiskCategorySchema>>;
   /** Exact nutritional status from the frozen care-plan risk mapping. */
   nutritionalStatus?: string;
   /** Reviewed numeric target decisions, without internal rule-conflict reasoning. */
@@ -103,11 +109,13 @@ export type GeneratedReport = {
   productPlans?: GeneratedReportProductPlan[];
   /** Verified product catalog descriptions, distinct from the case-specific schedule. */
   productCatalog?: Array<{ id: string; name: string; description: string; benefits?: string[]; imageDataUrl?: string | null; aliases?: string[] }>;
-  decision: { productStageChoice: "surgical" | "treatment_stage" | null; plannedTreatmentStartDate: string | null; confirmedToxicityIds?: string[] };
+  decision: { productStageChoice: "surgical" | "treatment_stage" | null; plannedTreatmentStartDate: string | null; confirmedToxicityIds?: string[]; reportFormat?: "approved_niq" };
   narrative: GeneratedNarrative;
   narrativeEvidence?: Partial<Record<keyof GeneratedNarrative, string[]>>;
   omittedNarrativeFields?: Array<keyof GeneratedNarrative>;
   guidance: { sections: GeneratedReportSection[] };
+  reportSections?: ApprovedReportSections;
+  reportEditorial?: ApprovedReportEditorial;
   issues: string[];
   issueResolution: { originalIssues: string[]; explanation: string; clinicianName: string; resolvedAt: string } | null;
   artifact: { sha256: string; size: number; uploadedAt: string; brandingFingerprint: string | null } | null;

@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test";
 import * as Sentry from "@sentry/bun";
 import { initializeMonitoring } from "../monitoring";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { nutritionTargetValue } from "@niq/application-report-pdf/format";
+import type { ApprovedReportSections, GeneratedReport } from "@niq/application-contracts";
 import { GeneratedReportService, REPORT_REVIEW_REQUIRED, assertGeneratedPdf, assertReadyPdfRefresh, assertReportPdfDownloadable, assertReportReadyForApproval, assertReviewedArtifact, automaticReportCanFinalize, automaticRetryDelay, cleanReportText, finishWeightHistory, reportWeightComparison, normalizeGuidance, normalizeNarrative, prepareNarrativeEdit, publicReportGeneration, reportPredecessorId, preserveReportPdfHold, reportDefersPdf, reportBrandingFingerprint, reportClinicalFacts, reportGenerationIssues, reportNeedsClinicalReview, reportObservations, reportProductCatalog, reportProductPlans, reportToxicityAnswers } from "./generated-report";
 import { requestScoringReportContent, requestScoringToxicityOptions, ScoringReportContentPending, scoringReportContentSchema } from "./scoring-report-content";
 import { approveGeneratedReportSchema, editGeneratedNarrativeSchema } from "../../../../packages/contracts/src/generated-report";
+import { approvedReportFacts, missingApprovedReportInputs, reportedFoodRestrictions } from "./approved-report-facts";
 
 const narrative = { overview: "Overview", keyFindings: "Findings", actionSummary: "Actions", monitoringSummary: "Monitoring" };
 const packet = {
@@ -47,6 +50,32 @@ const manifest = { sections: [{ fields: [
   { id: "drug_classes", options: [{ id: "taxanes", label: "Taxanes" }] },
   { id: "current_cancer_treatment", options: [{ id: "radiation", label: "Radiotherapy" }] },
 ] }] } as any;
+
+test("an approved report retains the missing-input reason while withholding the supplement plan", () => {
+  const reason = "Cancer type is needed to check product exceptions.";
+  const content = scoringReportContentSchema.parse({ ...packet, guidance: { ...packet.guidance,
+    approvedSections: { version: 1, references: [], drugClassRows: [] },
+    carePlan: { ...packet.guidance.carePlan, products: { status: "facts_required", reason, plans: [], notes: [] } },
+  } });
+  expect(reportProductPlans(content)).toEqual([]);
+  expect(normalizeGuidance(content, manifest).sections.filter(section => section.kind === "product")).toEqual([
+    { id: "supplement-plan-withheld", kind: "product", title: "Supplement plan pending", text: reason },
+  ]);
+  const choices = structuredClone(content);
+  choices.guidance.carePlan.products.status = "clinician_choice_required";
+  expect(normalizeGuidance(choices, manifest).sections.some(section => section.id === "supplement-plan-withheld")).toBe(false);
+});
+
+test("saved nutrition-by-risk targets reach the shared preview and PDF formatter", () => {
+  const parsed = scoringReportContentSchema.parse({ ...packet, guidance: { ...packet.guidance,
+    nutritionInterventions: [{ id: "nutrition_high", label: "Severely malnourished", coreStrategy: "",
+      clinicalActions: "Achieve energy: 30–35 kcal/kg/day\nAchieve protein: 1.5 g/kg/day" }],
+  } });
+  const { sections } = normalizeGuidance(parsed, manifest);
+  const report = { guidance: { sections } } as GeneratedReport;
+  expect(nutritionTargetValue(report, "energy")).toBe("30–35 kcal/kg/day");
+  expect(nutritionTargetValue(report, "protein")).toBe("1.5 g/kg/day");
+});
 
 test("class and treatment candidates retain conditional summaries as possible effects", () => {
   const current = structuredClone(packet) as any;
@@ -101,6 +130,139 @@ test("report-content request binds the clinician-reviewed score and result refer
     assessmentReference: packet.assessmentReference, resultReference: "wrong-result", idempotencyKey: "request-1234567891",
     facts: sent.facts, fetcher: async () => Response.json(packet),
   } as any)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+
+test("an accepted Scoring job is checkpointed before polling and reused after restart", async () => {
+  const input = {
+    baseUrl: "http://scoring.test", credential: "private", requestId: "r1", timeoutMs: 1000,
+    assessmentReference: packet.assessmentReference, resultReference: packet.resultReference, idempotencyKey: "resume-123456789",
+    facts: { assessmentDate: "2026-11-28", reviewedScore: 28, treatmentTypeIds: [], drugClassIds: [], confirmedToxicityIds: [], observations: [] },
+  };
+  const order: string[] = [];
+  await expect(requestScoringReportContent({ ...input,
+    onScoringJobAccepted: async id => { expect(id).toBe("upstream-job"); order.push("checkpoint"); },
+    fetcher: async (_url, init) => {
+      order.push(String(init?.method));
+      if (init?.method === "POST") return Response.json({ runId: "upstream-job", status: "QUEUED" }, { status: 202 });
+      throw new Error("Connection interrupted after Scoring accepted the job");
+    },
+  })).rejects.toMatchObject({ code: "TRANSPORT_FAILURE" });
+  expect(order).toEqual(["POST", "checkpoint", "GET"]);
+  const completed = await requestScoringReportContent({ ...input, scoringJobId: "upstream-job",
+    fetcher: async (url, init) => {
+      expect(String(url)).toEndWith("/report-content/jobs/upstream-job");
+      expect(init?.method).toBe("GET");
+      return Response.json({ runId: "upstream-job", status: "READY", response: packet });
+    },
+  });
+  expect(completed.resultReference).toBe(packet.resultReference);
+});
+
+test("the approved report request keeps its format and structured Scoring response", async () => {
+  const approvedSections: ApprovedReportSections = {
+    version: 1,
+    nutritionTargets: {
+      weightKg: 60, weightBasis: "actual",
+      energy: { perKg: { min: 30, max: 35 }, perDay: { min: 1800, max: 2100 } },
+      notes: [],
+    },
+    cycle: { days: 21, overview: "Approved cycle guide", phases: [{ label: "Hot zone", startDay: 1, endDay: 6 }],
+      sections: [], windows: [{ label: "Nausea", startDay: 1, endDay: 5, classLabel: "Taxanes", phase: "Hot zone" }],
+      referenceIds: [],
+    },
+    drugClassRows: [{ id: "chemo_rule", classId: null, classLabel: "All applicable classes", treatmentTypeId: "chemo",
+      effect: "Nausea", riskDots: 2, intervention: "Source instruction", escalation: "", actionOwner: "", rationale: "",
+      referenceIds: ["drug:1"] }],
+    references: [{ id: "drug:1", text: "Verified reference", url: "https://example.test/reference" }],
+  };
+  const editorial = { headline: "Focus on maintaining nutrition", priorities: [{ title: "Nutrition", why: "Recorded risk",
+    action: "Discuss the plan", owner: "Dietitian", evidenceIds: ["fact:niq_risk"] }] };
+  const response = { ...packet, guidance: { ...packet.guidance, approvedSections }, editorial };
+  let sent: Record<string, unknown> | undefined;
+  const request = {
+    baseUrl: "http://scoring.test", credential: "private", requestId: "r1", timeoutMs: 1000,
+    assessmentReference: packet.assessmentReference, resultReference: packet.resultReference,
+    idempotencyKey: "request-approved-1", reportFormat: "approved_niq" as const,
+    facts: { assessmentDate: "2026-11-28", reviewedScore: 28, treatmentTypeIds: [], drugClassIds: [],
+      confirmedToxicityIds: [], observations: [], weightSixMonthsKg: 66, ageYears: 70, cycleDays: 21 as const },
+  };
+  const result = await requestScoringReportContent({ ...request, fetcher: async (_url, init) => {
+    if (init?.method === "POST") {
+      sent = JSON.parse(String(init.body));
+      return Response.json({ runId: "run-1", status: "QUEUED" }, { status: 202 });
+    }
+    return Response.json({ runId: "run-1", status: "READY", response });
+  } });
+  expect(sent).toMatchObject({ reportFormat: "approved_niq", facts: { weightSixMonthsKg: 66, ageYears: 70, cycleDays: 21 } });
+  expect(result.guidance.approvedSections).toEqual(approvedSections);
+  expect(result.editorial).toEqual(editorial);
+  await expect(requestScoringReportContent({ ...request, fetcher: async (_url, init) => init?.method === "POST"
+    ? Response.json({ runId: "run-1", status: "QUEUED" }, { status: 202 })
+    : Response.json({ runId: "run-1", status: "READY", response: packet }),
+  })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+
+test("approved calculations receive only applicable, recorded inputs", () => {
+  const answers = {
+    patient_name: "Private synthetic name", contact: "Private synthetic contact",
+    height_cm: 160, current_weight_kg: 60, weight_six_months_kg: 66,
+    tumour_type: ["tumour_type_metastatic_secondary", "tumour_type_solid", "tumour_type_metastatic_secondary", "unknown"],
+    current_cancer_treatment: ["current_cancer_treatment_chemotherapy"],
+    chemotherapy_cycle_days: "21", co_morbidities: ["co_morbidities_kidney_disease"],
+    kidney_disease_type: "ckd", dialysis_status: "haemodialysis",
+  };
+  expect(approvedReportFacts(answers, "1956-11-28", "2026-11-28")).toEqual({
+    ageYears: 70, heightCm: 160, bmi: 60 / (160 / 100) ** 2, weightSixMonthsKg: 66, cycleDays: 21,
+    tumourTypeIds: ["tumour_type_solid", "tumour_type_metastatic_secondary"],
+    kidneyDiseaseTypeId: "ckd", dialysisStatusId: "haemodialysis",
+  });
+  const missing = {
+    ...answers, current_cancer_treatment: [], co_morbidities: [], tumour_type: [],
+    height_cm: null, weight_six_months_kg: null,
+  };
+  expect(approvedReportFacts(missing, null, "2026-11-28")).toEqual({});
+  expect(approvedReportFacts({ ...missing, co_morbidities: ["co_morbidities_kidney_disease"], kidney_disease_type: null },
+    "1956-11-29", "2026-11-28")).toEqual({ ageYears: 69 });
+  const observations = reportObservations({ current_weight_kg: 60, previous_weight_kg: 62, weight_six_months_kg: 66 },
+    manifest, new Date("2026-11-28T04:30:00Z"), null, true);
+  expect(observations.filter(metric => ["previous_weight_kg", "weight_six_months_kg"].includes(metric.id))).toEqual([
+    { id: "previous_weight_kg", label: "Weight 1 month ago", value: "62", unit: "kg", source: "assessment" },
+    { id: "weight_six_months_kg", label: "Weight 6 months ago", value: "66", unit: "kg", source: "assessment" },
+  ]);
+});
+
+test("At a Glance keeps only missing inputs that apply to this report", () => {
+  const chemotherapy = "current_cancer_treatment_chemotherapy";
+  const missing = {
+    treatmentTypeIds: [chemotherapy], drugClassIds: ["taxanes"],
+    foodRestrictions: reportedFoodRestrictions({}),
+  };
+  const withFoodQuestion = { sections: [{ fields: [{ id: "has_intolerance" }] }] } as typeof manifest;
+  expect(missingApprovedReportInputs(missing, manifest)).toEqual(["six-month weight", "chemotherapy cycle length"]);
+  expect(missingApprovedReportInputs(missing, withFoodQuestion)).toEqual([
+    "six-month weight", "food allergy status", "chemotherapy cycle length",
+  ]);
+  expect(missingApprovedReportInputs({ ...missing, treatmentTypeIds: [] }, withFoodQuestion)).toEqual(["six-month weight", "food allergy status"]);
+  expect(missingApprovedReportInputs({ ...missing, drugClassIds: ["other"] }, withFoodQuestion)).toEqual(["six-month weight", "food allergy status"]);
+  expect(missingApprovedReportInputs({
+    ...missing, cycleDays: 21, weightSixMonthsKg: 65, foodRestrictions: reportedFoodRestrictions({ has_intolerance: "no" }),
+  }, withFoodQuestion)).toEqual([]);
+  expect(missingApprovedReportInputs({
+    ...missing, cycleDays: 21, weightSixMonthsKg: 65, foodRestrictions: reportedFoodRestrictions({ has_intolerance: "yes" }),
+  }, withFoodQuestion)).toEqual([]);
+});
+
+test("C. Act uses only recorded, recognized food restrictions and distinguishes blank answers", () => {
+  expect(reportedFoodRestrictions({ diet_preference: "vegetarian" })).toEqual({ status: "unknown", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "has_intolerance_no" })).toEqual({ status: "none_reported", exclusions: [] });
+  expect(reportedFoodRestrictions({
+    has_intolerance: "yes", intolerances: ["intolerances_lactose", "specific"],
+    allergy_details: "SOYA; Cow’s milk; tofu",
+  })).toEqual({ status: "recorded", exclusions: ["lactose", "soy", "milk"] });
+  expect(reportedFoodRestrictions({ has_intolerance: "yes" })).toEqual({ status: "unresolved", exclusions: [] });
+  expect(reportedFoodRestrictions({ intolerances: ["specific"], allergy_details: "soy; unrecognized mixed ingredient" }))
+    .toEqual({ status: "unresolved", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "no", allergy_details: "peanuts" })).toEqual({ status: "unresolved", exclusions: [] });
 });
 
 test("v2 care-plan passages are required, cleaned, and kept separate from older saved reports", () => {
@@ -217,6 +379,27 @@ test("report keeps available Vital IQ details and excludes unknown or missing pr
   expect(metrics.find(metric => metric.id === "heart_rate")).toMatchObject({ referenceRange: "60–100 bpm", outsideReferenceRange: false });
   expect(metrics.find(metric => metric.id === "systolic")).toMatchObject({ referenceRange: "90–120/60–80 mmHg", outsideReferenceRange: true });
   expect(metrics.some(metric => metric.id === "hba1c")).toBe(false);
+});
+
+test("approved reports carry the recorded Vital IQ calculation breakdown and capture inputs", () => {
+  const recordedAt = "2026-10-12T08:00:00.000Z";
+  const historicalSource = { sessionId: "source", assessmentReference: "ASM-000001", capturedAt: recordedAt };
+  const metrics = reportObservations({}, manifest, new Date("2026-11-02T12:00:00.000Z"), {
+    completedAt: "2026-11-01T08:00:00.000Z",
+    historicalSource,
+    context: { dob: "1980-10-20", gender: "female", heightCm: 165, weightKg: 60, posture: "resting", employeeId: "private-operator" },
+    result: { wellnessScore: null, additionalMetrics: { hba1c: 5.8, stressIndex: 15.3, bloodVolume: 4.4 } },
+    score: { status: "SCORED", points: 2, wellnessPoints: 2, wellnessScore: 80, stressPoints: 0, stressIndex: 16.1, stressBand: "low" },
+  }, true);
+  expect(Object.fromEntries(metrics.map(metric => [metric.id, metric.value]))).toEqual({
+    vital_iq_points: "2", wellness_score: "80", stress_index: "16.1", blood_volume: "4.4", stress_band: "low",
+    wellness_points: "2", stress_points: "0",
+    scan_age_years: "45", scan_gender: "Female", scan_height_cm: "165", scan_weight_kg: "60", scan_posture: "Resting",
+  });
+  expect(metrics.every(metric => metric.source === "face_scan" && metric.measuredAt === recordedAt)).toBe(true);
+  expect(metrics.every(metric => metric.historicalSource === historicalSource)).toBe(true);
+  expect(JSON.stringify(metrics)).not.toContain("private-operator");
+  expect(JSON.stringify(metrics)).not.toContain("1980-10-20");
 });
 
 test("Scoring guidance boundary strips unknown proprietary fields and rejects malformed care plans", () => {
@@ -578,6 +761,56 @@ test("regeneration inherits the clinician product stage across a failed attempt 
 
 
 describe("narrative weight comparison matches the chart", () => {
+  const originalId = "01J00000000000000000000001";
+  const copyKey = `copy:${originalId}:a6656bd1-0632-4a46-9c0b-8eb644212b42`;
+  const originalDate = new Date("2026-10-26T08:55:00Z");
+  const copyDate = new Date("2026-11-28T13:42:00Z");
+  function copiedCase(requestKey = copyKey) {
+    const original = { status: "COMPLETED", organizationId: "org", patientId: "patient", currentSubmissionId: "original-submission", completedAt: originalDate,
+      clinicalReview: { finalSnapshot: { submissionId: "original-submission", scoreRevision: 0, score: {
+        overall: { reviewedPoints: 21 }, risk: { status: "ORIGINAL", classification: { id: "moderate" }, resultReference: "accepted" },
+      } } } };
+    const originalPoint = { id: originalId, recordedAt: originalDate, snapshot: { answers: { current_weight_kg: 60, previous_weight_kg: 62 } } };
+    const db = { select: (fields: Record<string, unknown>) => {
+      const where = () => "requestKey" in fields ? Promise.resolve([{ requestKey }]) :
+        "id" in fields ? { orderBy: () => ({ limit: () => ({ offset: async () => [originalPoint] }) }) } : Promise.resolve([originalPoint]);
+      const chain = { where, innerJoin: () => chain };
+      return { from: () => chain };
+    } };
+    const service = new GeneratedReportService({ db, authorize: async (_actor: unknown, org: string, id: string) => {
+      expect(org).toBe("org"); expect(id).toBe(originalId); return original;
+    }, unseal: (value: unknown) => value } as any);
+    return (currentKg: number, previousKg: number | null) => (service as any).weightHistory(
+      {}, "org", { id: "copy", patientId: "patient" }, currentKg, previousKg, copyDate,
+    ) as Promise<{ copiedRecordedAt: Date | null; weightHistory: GeneratedReport["weightHistory"] }>;
+  }
+
+  test("an unchanged copied pair keeps the source date and the reported one-month comparison", async () => {
+    const { copiedRecordedAt, weightHistory } = await copiedCase()(60, 62);
+    expect(copiedRecordedAt).toEqual(originalDate);
+    expect(weightHistory).toEqual([
+      { date: null, kg: 62, label: "Weight 1 Month Ago" },
+      { assessmentId: originalId, date: "2026-10-26", kg: 60 },
+    ]);
+    expect(reportWeightComparison(weightHistory, 60, "2026-10-26")).toEqual({
+      source: "reported_previous_weight", previousWeightKg: 62, currentWeightKg: 60,
+      previousLabel: "Weight 1 Month Ago", currentDate: "2026-10-26", changePercent: -2 / 62 * 100,
+    });
+    expect(reportObservations({ current_weight_kg: 60 }, { sections: [] } as any, copyDate, null, true, copiedRecordedAt!)
+      .find(metric => metric.id === "current_weight_kg")?.measuredAt).toBe(originalDate.toISOString());
+  });
+
+  test("a changed current weight or ordinary assessment keeps the usual dated comparison", async () => {
+    for (const [history, actualKg] of [[copiedCase(), 61] as const, [copiedCase("ordinary-start"), 60] as const]) {
+      const { copiedRecordedAt, weightHistory } = await history(actualKg, 62);
+      expect(copiedRecordedAt).toBeNull();
+      expect(reportWeightComparison(weightHistory, actualKg, "2026-11-28")).toMatchObject({
+        source: "assessment_history", previousWeightKg: 60, currentWeightKg: actualKg,
+        previousDate: "2026-10-26", currentDate: "2026-11-28",
+      });
+    }
+  });
+
   test("recorded assessment history takes priority without altering reported assessment answers", () => {
     const answers = { previous_weight_kg: 62, current_weight_kg: 64 };
     const history = finishWeightHistory([{ assessmentId: "previous", date: "2026-10-13", kg: 63 }],

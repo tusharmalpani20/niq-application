@@ -5,16 +5,18 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, isNull, lt, ne, or, lte, like, sql } from "drizzle-orm";
 import { createEntityId } from "@niq/application-domain";
 import { weightChange } from "../../../../packages/report-pdf/src/generated-report-format";
-import { assessFaceScanRange, assessmentOptionDisplayLabel, formatAssessmentReference, getAssessmentAnswerCoverage, hasPermission, reportBrandingPayload, reportFaceScanAdditionalMetricGroups, type AssessmentFormManifest, type FaceScanSession, type FormAnswers } from "@niq/application-contracts";
+import { APPROVED_REPORT_FORMAT, assessmentOptionDisplayLabel, formatAssessmentReference, getAssessmentAnswerCoverage, hasPermission, reportBrandingPayload, type AssessmentFormManifest, type FaceScanSession, type FormAnswers } from "@niq/application-contracts";
 import type { GeneratedReport, GeneratedReportSection, GeneratedNarrative } from "../../../../packages/contracts/src/generated-report";
 import { assessmentScoreResultSchema, type AssessmentPatient } from "../../../../packages/contracts/src/assessment-workflow";
-import { assessmentFaceScans, assessmentSubmissions, assessments, facilities, generatedReportArtifacts, generatedReports, organizationBrandAssets, organizations } from "../db/schema";
+import { assessmentFaceScans, assessmentInitializations, assessmentSubmissions, assessments, facilities, generatedReportArtifacts, generatedReports, organizationBrandAssets, organizations } from "../db/schema";
 import { decryptPatientBytes, encryptPatientBytes, patientDataKey } from "../security/patient-data";
 import { reviewState } from "./clinical-review-state";
 import { ServiceError, type Principal, type RequestContext } from "./application";
 import type { AssessmentWorkflowService, StoredWorkflow, WorkflowRow } from "./assessment-workflow";
 import { requestScoringReportContent, requestScoringToxicityOptions, ScoringReportContentError, ScoringReportContentPending, type ReportFacts, type ScoringReportContent } from "./scoring-report-content";
 import { renderGeneratedReportPdf } from "./report-pdf";
+import { approvedReportFacts, missingApprovedReportInputs, reportedFoodRestrictions } from "./approved-report-facts";
+import { reportVitalObservations } from "./report-vital-observations";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_AUTOMATIC_REPORT_ATTEMPTS = 5;
@@ -210,9 +212,12 @@ export function normalizeGuidance(content: ScoringReportContent, manifest: Asses
       add({ id: row.id, kind: "product", title: "Product plan", text: [planText, row.duration].filter(nonempty).join("\n") });
     }
     // Resolved exclusion rules affect selection, not patient-facing prose.
+  } else if (content.guidance.approvedSections && products.status === "facts_required") {
+    add({
+      id: "supplement-plan-withheld", kind: "product", title: "Supplement plan pending",
+      text: products.reason?.trim() || "Assessment information is needed before a supplement plan can be selected.",
+    });
   }
-  // An unresolved product plan contributes no recommendation. Missing facts
-  // do not trigger a second exchange with the patient or block other content.
   return {sections,issues};
 }
 
@@ -248,9 +253,11 @@ export function reportClinicalFacts(answers: FormAnswers, manifest: AssessmentFo
 
 export function reportProductPlans(content: ScoringReportContent): NonNullable<GeneratedReport["productPlans"]> {
   if (content.guidance.carePlan.products.status !== "selected") return [];
+  const stages = ["pre_conditioning", "during_treatment", "post_treatment", "surgical"] as const;
   return content.guidance.carePlan.products.plans
     .filter(plan => plan.items?.length)
     .map(plan => ({ id: plan.id, duration: cleanReportText(plan.duration),
+      ...(content.guidance.approvedSections ? { stage: stages.find(stage => stage === plan.stage) } : {}),
       ...(plan.durationAmount ? { durationAmount: plan.durationAmount } : {}),
       items: plan.items!.map(item => ({ productName: cleanReportText(item.productName),
         ...(item.quantityPerDay ? { quantityPerDay: item.quantityPerDay } : {}),
@@ -288,21 +295,22 @@ export function reportToxicityAnswers(answers: FormAnswers): NonNullable<ReportF
   };
 }
 
-export function reportObservations(answers: FormAnswers, manifest: AssessmentFormManifest, completedAt: Date, scan: unknown) {
+export function reportObservations(answers: FormAnswers, manifest: AssessmentFormManifest, completedAt: Date, scan: unknown, approved = false, weightRecordedAt = completedAt) {
   const metrics: GeneratedReport["metrics"] = [];
-  const session = scan as FaceScanSession | null;
-  const add = (id: string, label: string, raw: number | string | null | undefined, unit?: string, source: "assessment" | "face_scan" = "assessment", measuredAt?: string, range?: { outside: boolean; reference: string } | null) => {
+  const add = (id: string, label: string, raw: number | string | null | undefined, unit?: string, measuredAt?: string) => {
     if (raw === null || raw === undefined || raw === "") return;
-    metrics.push({ id, label, value: String(raw), ...(unit ? {unit} : {}), ...(measuredAt ? {measuredAt} : {}), source,
-      ...(range ? { referenceRange: range.reference, outsideReferenceRange: range.outside } : {}),
-      ...(source === "face_scan" && session?.historicalSource ? { historicalSource: session.historicalSource } : {}) });
+    metrics.push({ id, label, value: String(raw), source: "assessment", ...(unit ? {unit} : {}), ...(measuredAt ? {measuredAt} : {}) });
   };
   const weight = positive(answers.current_weight_kg);
   const height = positive(answers.height_cm);
-  add("current_weight_kg", "Current weight", weight, "kg", "assessment", completedAt.toISOString());
-  add("height_cm", "Height", height, "cm", "assessment", completedAt.toISOString());
+  add("current_weight_kg", "Current weight", weight, "kg", weightRecordedAt.toISOString());
+  add("height_cm", "Height", height, "cm", completedAt.toISOString());
   if (weight && height) add("bmi", "BMI", Math.round(weight / (height / 100) ** 2 * 10) / 10);
   const previous = positive(answers.previous_weight_kg);
+  if (approved) {
+    add("previous_weight_kg", "Weight 1 month ago", previous, "kg");
+    add("weight_six_months_kg", "Weight 6 months ago", positive(answers.weight_six_months_kg), "kg");
+  }
   if (weight && previous && previous > weight) add("weight_loss_percent", "Reported weight loss", Math.round((previous - weight) / previous * 1000) / 10, "%");
   for (const id of ["appetite_status", "fluid_intake", "functional_capacity", "protein_intake"] as const) {
     const selected = value(answers[id]);
@@ -310,28 +318,7 @@ export function reportObservations(answers: FormAnswers, manifest: AssessmentFor
   }
   for (const symptom of list(answers.dietary_symptoms).slice(0, 10))
     add(symptom, "Reported dietary symptom", fieldLabel(manifest,"dietary_symptoms",symptom) ?? symptom);
-  const measuredAt = session?.historicalSource?.capturedAt ?? session?.completedAt ?? undefined;
-  const face = (id: string, label: string, raw: number | string | null | undefined, unit?: string, rangeKey?: string, rangeValue: number | string | null | undefined = raw) =>
-    add(id,label,raw,unit,"face_scan",measuredAt,
-      rangeKey && session?.context && rangeValue !== undefined ? assessFaceScanRange(rangeKey,rangeValue,session.context) : null);
-  if (session?.score?.status === "SCORED") face("vital_iq_points","Vital IQ points",session.score.points);
-  face("wellness_score","Wellness score",session?.result?.wellnessScore,"/100");
-  face("health_risk_score","Health risk score",session?.result?.healthRiskScore,"/100");
-  face("physiological_score","Physiological health score",session?.result?.physiologicalScore,"/100");
-  face("mental_wellbeing_score","Mental wellbeing score",session?.result?.mentalWellbeingScore,"/100");
-  face("heart_rate","Heart rate",session?.result?.vitals?.heartRate,"bpm","heartRate");
-  face("oxygen_saturation","Oxygen saturation",session?.result?.vitals?.oxygenSaturation,"%","oxygenSaturation");
-  face("respiratory_rate","Breathing rate",session?.result?.vitals?.respiratoryRate,"/min","respiratoryRate");
-  const systolic = session?.result?.vitals?.systolic;
-  const diastolic = session?.result?.vitals?.diastolic;
-  const pressureValue = systolic !== null && systolic !== undefined && diastolic !== null && diastolic !== undefined ? `${systolic}/${diastolic}` : null;
-  face("systolic","Systolic blood pressure",systolic,"mmHg","bloodPressure",pressureValue);
-  face("diastolic","Diastolic blood pressure",diastolic,"mmHg","bloodPressure",pressureValue);
-  const details = session?.result?.additionalMetrics;
-  for (const group of reportFaceScanAdditionalMetricGroups) for (const metric of group.metrics)
-    face(metric.id, metric.label, metric.key === "stressIndex" ? session?.score?.stressIndex ?? details?.stressIndex : details?.[metric.key], metric.unit, metric.key);
-  face("stress_band","Stress band",session?.score?.stressBand);
-  return metrics;
+  return [...metrics, ...reportVitalObservations(scan as FaceScanSession | null, approved)];
 }
 
 export class GeneratedReportService {
@@ -490,7 +477,38 @@ export class GeneratedReportService {
       throw error;
     }
   }
-  private async weightHistory(actor:Principal, org:string, row:WorkflowRow, currentKg:number|null, previousKg:number|null, recordedAt:Date):Promise<GeneratedReport["weightHistory"]> {
+  private async copiedWeightSource(actor: Principal, org: string, row: WorkflowRow, currentKg: number, previousKg: number | null, recordedAt: Date) {
+    const [initialization] = await this.service.db.select({ requestKey: assessmentInitializations.requestKey }).from(assessmentInitializations).where(and(
+      eq(assessmentInitializations.id, row.id), eq(assessmentInitializations.assessmentId, row.id),
+      eq(assessmentInitializations.organizationId, org), eq(assessmentInitializations.patientId, row.patientId), eq(assessmentInitializations.status, "READY")));
+    const originalId = /^copy:([0-9A-HJKMNP-TV-Z]{26}):[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.exec(initialization?.requestKey ?? "")?.[1];
+    if (!originalId || originalId === row.id) return null;
+    let submissionId: string;
+    try {
+      const original = await this.service.authorize(actor, org, originalId);
+      if (original.organizationId !== org || original.patientId !== row.patientId) return null;
+      submissionId = this.source(original).submissionId;
+    } catch {
+      return null;
+    }
+    const [original] = await this.service.db.select({ snapshot: assessmentSubmissions.snapshot, recordedAt: assessmentSubmissions.createdAt })
+      .from(assessmentSubmissions).where(and(eq(assessmentSubmissions.id, submissionId), eq(assessmentSubmissions.assessmentId, originalId),
+        eq(assessmentSubmissions.organizationId, org), eq(assessmentSubmissions.status, "SUCCEEDED"), lt(assessmentSubmissions.createdAt, recordedAt)));
+    if (!original) return null;
+    const { answers } = this.service.unseal<StoredWorkflow>(original.snapshot);
+    if (positive(answers.current_weight_kg) !== currentKg || positive(answers.previous_weight_kg) !== previousKg) return null;
+    return { assessmentId: originalId, recordedAt: original.recordedAt };
+  }
+
+  private async weightHistory(actor:Principal, org:string, row:WorkflowRow, currentKg:number|null, previousKg:number|null, recordedAt:Date) {
+    const copied = currentKg && currentKg < 600 ? await this.copiedWeightSource(actor, org, row, currentKg, previousKg, recordedAt) : null;
+    if (copied && currentKg) {
+      // An unchanged copy is the original measurement, not another visit. Its
+      // reported one-month weight belongs with that original measurement.
+      return { copiedRecordedAt: copied.recordedAt, weightHistory: finishWeightHistory([], {
+        assessmentId: copied.assessmentId, date: dateOnly(copied.recordedAt), kg: currentKg,
+      }, previousKg) };
+    }
     const points: GeneratedReport["weightHistory"]=[];
     let hasPriorApproved=false;
     // Clinical approval determines eligibility; the saved submission determines chronology.
@@ -511,7 +529,8 @@ export class GeneratedReportService {
       }
       if (prior.length<20) break;
     }
-    return finishWeightHistory(points,currentKg && currentKg<600?{assessmentId:row.id,date:dateOnly(recordedAt),kg:currentKg}:null,previousKg,!hasPriorApproved);
+    return { copiedRecordedAt: null, weightHistory: finishWeightHistory(points,
+      currentKg && currentKg<600 ? {assessmentId:row.id,date:dateOnly(recordedAt),kg:currentKg} : null, previousKg, !hasPriorApproved) };
   }
   private async chartView(report:GeneratedReport,actor:Principal,assessment:WorkflowRow):Promise<GeneratedReport> {
     if (report.status==="STALE" || report.assessment.submissionId!==assessment.currentSubmissionId) return report;
@@ -520,10 +539,13 @@ export class GeneratedReportService {
       eq(assessmentSubmissions.id,report.assessment.submissionId),eq(assessmentSubmissions.status,"SUCCEEDED")));
     if (!submission) return report;
     const frozen=this.service.unseal<StoredWorkflow>(submission.snapshot);
+    const { weightHistory, copiedRecordedAt } = await this.weightHistory(actor, assessment.organizationId, assessment,
+      positive(frozen.answers.current_weight_kg), positive(frozen.answers.previous_weight_kg), submission.createdAt);
     // Project current chart metadata for HTML without rewriting the issued report or PDF.
-    return {...report,assessment:{...report.assessment,recordedAt:submission.createdAt.toISOString()},
+    return {...report,assessment:{...report.assessment,recordedAt:submission.createdAt.toISOString()}, weightHistory,
       ...(frozen.measurementUnits ? {weightDisplayUnit:frozen.measurementUnits.weight} : {}),
-      weightHistory:await this.weightHistory(actor,assessment.organizationId,assessment,positive(frozen.answers.current_weight_kg),positive(frozen.answers.previous_weight_kg),submission.createdAt)};
+      ...(copiedRecordedAt ? { metrics: report.metrics.map(metric => metric.source === "assessment" && metric.id === "current_weight_kg"
+        ? { ...metric, measuredAt: copiedRecordedAt.toISOString() } : metric) } : {})};
   }
   async generate(actor:Principal,org:string,id:string,input:{requestKey:string;productStageChoice?:"surgical"|"treatment_stage";confirmedToxicityIds?:string[]},context:RequestContext, internal=false):Promise<{report:GeneratedReport}> {
     if (!internal && input.confirmedToxicityIds?.length && !hasPermission(actor.role,"reviews.complete"))
@@ -540,9 +562,10 @@ export class GeneratedReportService {
     const frozen=this.service.unseal<StoredWorkflow>(submission.snapshot);
     const result=assessmentScoreResultSchema.parse(this.service.unseal(submission.result));
     if(result.checksum!==frozen.binding.checksum || result.resultReference.length===0)throw new ServiceError("CONFLICT","The submitted score does not match its rule version.");
-    const decision={productStageChoice:input.productStageChoice??null,plannedTreatmentStartDate:frozen.manifest.preConditioningStartPolicy === "relative_guidance" ? null : value(frozen.answers.planned_treatment_start_date)??null,
+    const legacyDecision: GeneratedReport["decision"] & { confirmedToxicityIds: string[] } = {
+      productStageChoice:input.productStageChoice??null,plannedTreatmentStartDate:frozen.manifest.preConditioningStartPolicy === "relative_guidance" ? null : value(frozen.answers.planned_treatment_start_date)??null,
       confirmedToxicityIds:[...source.confirmedToxicityIds].sort()};
-    const fingerprint=this.currentFingerprint(assessment,frozen.binding.checksum,decision)!;
+    const legacyFingerprint=this.currentFingerprint(assessment,frozen.binding.checksum,legacyDecision)!;
     // Lock the assessment while reserving the local request key. This serializes
     // concurrent clicks, review changes and retry claims without a network call in the transaction.
     const claim=await this.service.db.transaction(async tx=>{
@@ -550,9 +573,14 @@ export class GeneratedReportService {
         ? (await tx.select().from(assessments).where(and(eq(assessments.organizationId,org),eq(assessments.id,id))).for("update"))[0]
         : await this.service.authorize(actor,org,id,tx,true);
       if(!currentAssessment) throw new ServiceError("NOT_FOUND","Assessment not found.");
-      if(this.currentFingerprint(currentAssessment,frozen.binding.checksum,decision)!==fingerprint)
+      if(this.currentFingerprint(currentAssessment,frozen.binding.checksum,legacyDecision)!==legacyFingerprint)
         throw new ServiceError("CONFLICT","The clinical review changed. Regenerate from the completed review.");
       const [existing]=await tx.select().from(generatedReports).where(and(eq(generatedReports.organizationId,org),eq(generatedReports.assessmentId,id),eq(generatedReports.requestKey,input.requestKey))).for("update");
+      // An in-flight legacy claim has already bound its previous request body in Scoring.
+      const decision: typeof legacyDecision = existing?.sourceFingerprint === legacyFingerprint
+        ? legacyDecision
+        : { ...legacyDecision, reportFormat: APPROVED_REPORT_FORMAT };
+      const fingerprint = this.currentFingerprint(currentAssessment,frozen.binding.checksum,decision)!;
       if(existing) {
         if(existing.sourceFingerprint && existing.sourceFingerprint!==fingerprint)throw new ServiceError("CONFLICT","This request key belongs to a different reviewed assessment.");
         if(existing.content && ["DRAFT","READY","APPROVED","STALE"].includes(existing.status))return {reportId:existing.id,replay:existing};
@@ -572,18 +600,30 @@ export class GeneratedReportService {
       const leaseToken=createEntityId();
       if(existing)await tx.update(generatedReports).set({status:"GENERATING",sourceFingerprint:fingerprint,failureCode:null,nextAttemptAt:null,leaseToken,attemptCount:sql`${generatedReports.attemptCount}+1`,updatedAt:new Date()}).where(eq(generatedReports.id,reportId));
       else await tx.insert(generatedReports).values({id:reportId,organizationId:org,assessmentId:id,patientId:assessment.patientId,submissionId:source.submissionId,requestKey:input.requestKey,sourceFingerprint:fingerprint,status:"GENERATING",attemptCount:1,leaseToken});
-      return {reportId,replay:null,leaseToken,attemptCount:(existing?.attemptCount??0)+1};
+      // While content is pending, runId identifies the durable Scoring job.
+      // Saving its result replaces that checkpoint with the finished model run ID.
+      return {reportId,replay:null,leaseToken,attemptCount:(existing?.attemptCount??0)+1,decision,fingerprint,
+        scoringJobId:existing?.content ? null : existing?.runId ?? null};
     });
     if(claim.replay)return {report:await this.dto(claim.replay,assessment)};
-    const reportId=claim.reportId;
+    const { reportId, decision, fingerprint } = claim;
     try {
       const [scan]=await this.service.db.select({projection:assessmentFaceScans.projection}).from(assessmentFaceScans)
         .where(and(eq(assessmentFaceScans.organizationId,org),eq(assessmentFaceScans.assessmentId,id),eq(assessmentFaceScans.isCurrent,true),eq(assessmentFaceScans.state,"COMPLETED"))).limit(1);
       const session=scan?.projection ? this.service.unseal(scan.projection) : null;
-      const metrics=reportObservations(frozen.answers,frozen.manifest,assessment.completedAt!,session);
-      const weightHistory=await this.weightHistory(actor,org,assessment,positive(frozen.answers.current_weight_kg),positive(frozen.answers.previous_weight_kg),submission.createdAt);
-      const weightComparison=reportWeightComparison(weightHistory,positive(frozen.answers.current_weight_kg),dateOnly(submission.createdAt));
+      const patient=frozen.patient as AssessmentPatient;
+      const assessmentDate=dateOnly(assessment.completedAt!);
+      const currentKg = positive(frozen.answers.current_weight_kg);
+      const { weightHistory, copiedRecordedAt } = await this.weightHistory(actor, org, assessment,
+        currentKg, positive(frozen.answers.previous_weight_kg), submission.createdAt);
+      const metrics=reportObservations(frozen.answers,frozen.manifest,assessment.completedAt!,session,
+        Boolean(decision.reportFormat), copiedRecordedAt ?? assessment.completedAt!);
+      const weightComparison=reportWeightComparison(weightHistory,currentKg,dateOnly(copiedRecordedAt ?? submission.createdAt));
       const facts:ReportFacts={
+        ...(decision.reportFormat ? {
+          ...approvedReportFacts(frozen.answers,patient.dateOfBirth,assessmentDate),
+          foodRestrictions: reportedFoodRestrictions(frozen.answers),
+        } : {}),
         ...(weightComparison?{weightComparison}:{}),
         reviewedScore:source.reviewedScore,reviewedRiskCategoryId:source.risk.id,
         treatmentTypeIds:list(frozen.answers.current_cancer_treatment),drugClassIds:list(frozen.answers.drug_classes),
@@ -595,7 +635,7 @@ export class GeneratedReportService {
         ...(value(frozen.answers.cancer_surgical_status)?{surgicalStatusId:value(frozen.answers.cancer_surgical_status)}:{}),
         ...(value(frozen.answers.surgery_date)?{surgeryDate:value(frozen.answers.surgery_date)}:{}),
         ...(value(frozen.answers.planned_surgery_date)?{plannedSurgeryDate:value(frozen.answers.planned_surgery_date)}:{}),
-        assessmentDate:dateOnly(assessment.completedAt!),
+        assessmentDate,
         ...(decision.productStageChoice?{productStageChoice:decision.productStageChoice}:{}),
         ...(decision.plannedTreatmentStartDate?{plannedTreatmentStartDate:decision.plannedTreatmentStartDate}:{}),
         // Only allowlisted measurements cross the Scoring boundary; names and free text stay local.
@@ -607,10 +647,17 @@ export class GeneratedReportService {
       };
       const transport=await this.service.transport(org,context,frozen.connection);
       const generated=await requestScoringReportContent({...transport,timeoutMs:this.service.config.REPORT_GENERATION_TIMEOUT_MS,
-        assessmentReference:frozen.binding.assessmentReference,resultReference:source.resultReference,idempotencyKey:reportId,facts});
+        assessmentReference:frozen.binding.assessmentReference,resultReference:source.resultReference,idempotencyKey:reportId,reportFormat:decision.reportFormat,facts,
+        ...(claim.scoringJobId ? {scoringJobId:claim.scoringJobId} : {}),
+        onScoringJobAccepted:async scoringJobId=>{
+          const [saved]=await this.service.db.update(generatedReports).set({runId:scoringJobId,updatedAt:new Date()})
+            .where(and(eq(generatedReports.id,reportId),eq(generatedReports.status,"GENERATING"),
+              eq(generatedReports.leaseToken,claim.leaseToken!))).returning({id:generatedReports.id});
+          if(!saved)throw new ServiceError("CONFLICT","Report generation changed while accepting the Scoring job.");
+        },
+      });
       if(generated.checksum!==frozen.binding.checksum || generated.ruleVersionId!==frozen.binding.ruleVersionId)
         throw new ScoringReportContentError("invalid","RULE_VERSION_MISMATCH");
-      const patient=frozen.patient as AssessmentPatient;
       const normalized=normalizeGuidance(generated,frozen.manifest);
       const { answered, total } = getAssessmentAnswerCoverage(frozen.manifest, frozen.answers);
       const data:ReportData={
@@ -619,8 +666,10 @@ export class GeneratedReportService {
         assessment:{id,reference:formatAssessmentReference(assessment.serialNumber),facilityName:await this.assessmentFacilityName(assessment),completedAt:assessment.completedAt!.toISOString(),recordedAt:submission.createdAt.toISOString(),
           submissionId:source.submissionId,scoreRevision:source.scoreRevision,ruleVersionId:generated.ruleVersionId,checksum:generated.checksum},
         assessmentAnswerCoverage:{answered,total},
+        ...(decision.reportFormat ? { missingReportInputs: missingApprovedReportInputs(facts,frozen.manifest) } : {}),
         classification:{id:source.risk.id!,label:source.risk.label ?? generated.classification.label,score:source.reviewedScore,
           ...(source.risk.color ? {color:source.risk.color} : {})},
+        ...(decision.reportFormat && result.riskCategories?.length ? { riskCategories:result.riskCategories } : {}),
         ...(generated.guidance.carePlan.nutritionalStatus ? { nutritionalStatus:
           ({ well_nourished: "Well nourished", moderately_nourished: "Moderately nourished", severely_malnourished: "Severely malnourished" } as Record<string, string>)[generated.guidance.carePlan.nutritionalStatus]
             ?? generated.guidance.carePlan.nutritionalStatus } : {}),
@@ -634,6 +683,8 @@ export class GeneratedReportService {
         narrativeEvidence:Object.fromEntries(Object.entries(generated.narrative).map(([field, entry]) => [field, entry.evidenceIds])),
         omittedNarrativeFields:generated.omittedNarrativeFields ?? [],
         guidance:{sections:normalized.sections},
+        ...(generated.guidance.approvedSections ? { reportSections:generated.guidance.approvedSections } : {}),
+        ...(generated.editorial ? { reportEditorial:generated.editorial } : {}),
         issues:reportGenerationIssues(generated.status,[...generated.issues,...normalized.issues]),issueResolution:null,
       };
       const reviewRequired=reportNeedsClinicalReview(generated.status,data.issues);

@@ -1,4 +1,5 @@
 import { scoringServiceUrl } from "./scoring-service-url";
+import { APPROVED_REPORT_FORMAT, approvedReportEditorialSchema, approvedReportSectionsSchema } from "@niq/application-contracts";
 import { z } from "zod";
 import type { AssessmentScoringTransport } from "./assessment-scoring";
 
@@ -40,6 +41,7 @@ const selectedGuidance = z.object({
   })).max(500).optional(),
   classGuidance: z.array(z.object({ id: z.string(), label: z.string(), guidance: bounded })).max(30).optional(),
   carePlan,
+  approvedSections: approvedReportSectionsSchema.optional(),
 });
 // Retain only display decisions. Internal source IDs and manager rationale stay
 // in Scoring's restricted trace rather than entering a patient-facing snapshot.
@@ -55,6 +57,7 @@ export const scoringReportContentSchema = z.object({
   targetResolutions: z.array(targetResolution).max(2).refine(rows => new Set(rows.map(row => row.nutrient)).size === rows.length,
     "Each nutrient has at most one reviewed resolution").optional(),
   guidance: selectedGuidance,
+  editorial: approvedReportEditorialSchema.optional(),
   narrative: z.object({
     overview: narrative, keyFindings: narrative, actionSummary: narrative, monitoringSummary: narrative,
     overallSummary: narrative.optional(),
@@ -83,7 +86,20 @@ export const scoringReportContentSchema = z.object({
 });
 export type ScoringReportContent = z.infer<typeof scoringReportContentSchema>;
 
+export type ReportFoodExclusion =
+  | "milk" | "lactose" | "gluten" | "wheat" | "soy" | "egg" | "fish" | "shellfish" | "peanut" | "tree_nut" | "sesame"
+  | "lentils" | "mung_bean" | "chickpea" | "pea" | "rice" | "oats" | "pumpkin" | "carrot" | "green_bean" | "chicken"
+  | "potato" | "banana" | "spinach" | "zucchini" | "butternut_squash" | "quinoa";
+
 export type ReportFacts = {
+  ageYears?: number;
+  heightCm?: number;
+  bmi?: number;
+  weightSixMonthsKg?: number;
+  cycleDays?: 14 | 21 | 28;
+  tumourTypeIds?: string[];
+  kidneyDiseaseTypeId?: "ckd" | "aki" | "esrd";
+  dialysisStatusId?: "haemodialysis" | "peritoneal_dialysis" | "not_on_dialysis";
   // Narrative context only: the original questionnaire answers remain unchanged.
   weightComparison?: {
     source: "assessment_history" | "reported_previous_weight";
@@ -97,6 +113,10 @@ export type ReportFacts = {
   };
   coMorbidityIds?: string[]; cancerTypeId?: string; treatmentStatusId?: string;
   dietPreferenceId?: "vegetarian" | "non_vegetarian" | "eggetarian" | "jain";
+  foodRestrictions?: {
+    status: "unknown" | "none_reported" | "recorded" | "unresolved";
+    exclusions: ReportFoodExclusion[];
+  };
   surgicalStatusId?: string; surgeryDate?: string; plannedSurgeryDate?: string;
   plannedTreatmentStartDate?: string; assessmentDate: string; productStageChoice?: "surgical" | "treatment_stage";
   reviewedScore: number; reviewedRiskCategoryId?: string;
@@ -150,7 +170,10 @@ export async function requestScoringToxicityOptions(input: AssessmentScoringTran
 }
 
 export async function requestScoringReportContent(input: AssessmentScoringTransport & {
-  assessmentReference: string; resultReference: string; idempotencyKey: string; facts: ReportFacts;
+  assessmentReference: string; resultReference: string; idempotencyKey: string;
+  reportFormat?: typeof APPROVED_REPORT_FORMAT; facts: ReportFacts;
+  scoringJobId?: string;
+  onScoringJobAccepted?: (scoringJobId: string) => Promise<void>;
 }): Promise<ScoringReportContent> {
   const headers = { authorization: `Bearer ${input.credential}`, "content-type": "application/json", "x-request-id": input.requestId };
   const timeoutMs = Math.min(input.timeoutMs, 15_000);
@@ -171,21 +194,25 @@ export async function requestScoringReportContent(input: AssessmentScoringTransp
     return { response, body };
   };
 
-  // Re-submitting the same idempotency key recovers the durable Scoring job
-  // after an Application restart, without holding an HTTP request open for generation.
-  const submission = await request("/v1/assessments/report-content/jobs", {
-    method: "POST",
-    body: JSON.stringify({ assessmentReference: input.assessmentReference, resultReference: input.resultReference,
-      idempotencyKey: input.idempotencyKey, facts: input.facts }),
-  });
-  const submitted = z.object({ runId: z.string().min(1), status: z.enum(["QUEUED", "PROCESSING", "READY", "REVIEW_REQUIRED", "FAILED"]) }).safeParse(submission.body);
-  if (submission.response.status !== 202 || !submitted.success)
-    throw new ScoringReportContentError("invalid", "INVALID_RESPONSE");
-
-  const poll = await request(`/v1/assessments/report-content/jobs/${encodeURIComponent(submitted.data.runId)}`, { method: "GET" });
+  let scoringJobId = input.scoringJobId;
+  if (!scoringJobId) {
+    // The same idempotency key recovers a job if the POST completed just
+    // before Application lost its connection or restarted.
+    const submission = await request("/v1/assessments/report-content/jobs", {
+      method: "POST",
+      body: JSON.stringify({ assessmentReference: input.assessmentReference, resultReference: input.resultReference,
+        idempotencyKey: input.idempotencyKey, reportFormat: input.reportFormat, facts: input.facts }),
+    });
+    const submitted = z.object({ runId: z.string().min(1), status: z.enum(["QUEUED", "PROCESSING", "READY", "REVIEW_REQUIRED", "FAILED"]) }).safeParse(submission.body);
+    if (submission.response.status !== 202 || !submitted.success)
+      throw new ScoringReportContentError("invalid", "INVALID_RESPONSE");
+    scoringJobId = submitted.data.runId;
+    await input.onScoringJobAccepted?.(scoringJobId);
+  }
+  const poll = await request(`/v1/assessments/report-content/jobs/${encodeURIComponent(scoringJobId)}`, { method: "GET" });
   const job = z.object({ runId: z.string().min(1), status: z.enum(["QUEUED", "PROCESSING", "READY", "REVIEW_REQUIRED", "FAILED"]),
     response: z.unknown().optional(), errorCode: z.string().max(100).nullable().optional() }).safeParse(poll.body);
-  if (!job.success || job.data.runId !== submitted.data.runId)
+  if (!job.success || job.data.runId !== scoringJobId)
     throw new ScoringReportContentError("invalid", "INVALID_RESPONSE");
   if (job.data.status === "QUEUED" || job.data.status === "PROCESSING")
     throw new ScoringReportContentPending(job.data.runId, job.data.status);
@@ -199,7 +226,7 @@ export async function requestScoringReportContent(input: AssessmentScoringTransp
   }
   const parsed = scoringReportContentSchema.safeParse(job.data.response);
   if (!parsed.success || parsed.data.status !== job.data.status || parsed.data.assessmentReference !== input.assessmentReference ||
-    parsed.data.resultReference !== input.resultReference)
+    parsed.data.resultReference !== input.resultReference || (input.reportFormat && !parsed.data.guidance.approvedSections))
     throw new ScoringReportContentError("invalid", "INVALID_RESPONSE");
   return parsed.data;
 }
