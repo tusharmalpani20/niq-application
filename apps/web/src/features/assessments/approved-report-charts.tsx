@@ -1,0 +1,203 @@
+import { riskColorHex, type ApprovedReportSections, type GeneratedReport } from "@niq/application-contracts";
+import { cleanWeights, reportDate } from "./generated-report-format";
+import { kgToPounds } from "./measurement-units";
+import { ReportIcon, type ApprovedIllustration } from "./approved-report-art";
+
+const riskPalette: Record<string, string> = { green: "#5fb389", amber: "#e8ae4f", red: "#e5736a" };
+const numberText = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+export function ScoreGauge({ report }: { report: GeneratedReport }) {
+  const score = report.classification.score;
+  const categories = [...(report.riskCategories ?? [])].sort((a, b) => (a.min ?? 0) - (b.min ?? 0));
+  const maximum = Math.max(35, score, ...categories.map(category => category.max ?? category.min ?? 0));
+  const pointAt = (value: number, radius: number) => {
+    const angle = Math.PI * (1 - Math.max(0, Math.min(maximum, value)) / maximum);
+    return [120 + radius * Math.cos(angle), 94 - radius * Math.sin(angle)];
+  };
+  const wedge = (start: number, end: number) => {
+    const [x1, y1] = pointAt(start, 86);
+    const [x2, y2] = pointAt(end, 86);
+    return `M120 94 L${x1} ${y1} A86 86 0 0 1 ${x2} ${y2} Z`;
+  };
+  const [needleX, needleY] = pointAt(score, 77.4);
+  const openEnd = categories.length ? categories.at(-1)?.max === null : true;
+  const color = (value: string | undefined) => value ? riskPalette[value] ?? riskColorHex(value) : "#9fd6d6";
+  return <svg className="ar-chart" viewBox="0 0 240 198" role="img" aria-label={`NIQ score ${score}, ${report.classification.label}`}>
+    <rect width="240" height="198" rx="10" fill="#155d61"/>
+    <path d={wedge(0, maximum)} fill="#7caeae"/>
+    {categories.map((category, index) => {
+      const start = category.min === null ? 0 : category.min - (category.minInclusive ? .5 : 0);
+      const next = categories[index + 1];
+      const end = next ? (next.min ?? 0) - (next.minInclusive ? .5 : 0) : maximum;
+      return <path key={category.id} d={wedge(start, end)} fill={color(category.color)} stroke="#155d61" strokeWidth="1.7"/>;
+    })}
+    <circle cx="120" cy="94" r="60" fill="#155d61"/>
+    <line x1="120" y1="94" x2={needleX} y2={needleY} stroke="#fff" strokeWidth="5.16" strokeLinecap="round"/>
+    <circle cx="120" cy="94" r="6.45" fill="#fff"/>
+    <g fontSize="7.5" fill="#9fd6d6" textAnchor="middle">
+      <text x="47" y="108">0</text>
+      <text x="193" y="108">{maximum}{openEnd ? "+" : ""}</text>
+    </g>
+    <text x="120" y="154" textAnchor="middle" fontSize="50" fontWeight="800" fill="#fff">{score}</text>
+    <text x="120" y="176" textAnchor="middle" fontSize="8.4" fontWeight="600" fill="#cfeaea">NIQ score · {report.classification.label.toLowerCase()}</text>
+    {categories.length <= 4 && categories.map((category, index) => {
+      const x = 35 + index * (170 / Math.max(3, categories.length));
+      return <g key={category.id}>
+        <circle cx={x} cy="189" r="2.6" fill={color(category.color)}/>
+        <text x={x + 5} y="191" fontSize="6.6" fill="#cfeaea">{category.label.replace(/\s+risk$/i, "")}</text>
+      </g>;
+    })}
+  </svg>;
+}
+
+const cachexiaBands = [
+  { id: "at_risk", name: "At risk", fill: "#e5f3ea", ink: "#2f8a57" },
+  { id: "pre_cachexia", name: "Pre-cachexia", fill: "#fbf1de", ink: "#8a5a0c" },
+  { id: "cachexia", name: "Cachexia", fill: "#f8e5e3", ink: "#b8433b" },
+  { id: "refractory", name: "Refractory", fill: "#f2d3cf", ink: "#96443e" },
+] as const;
+
+export function CachexiaContinuum({ scale }: { scale: NonNullable<ApprovedReportSections["cachexia"]> }) {
+  const band = cachexiaBands.find(item => item.id === scale.band);
+  const recordedLoss = scale.band === "at_risk" ? "No weight loss" : `${scale.lossPercent === 0 ? "Less than 0.1" : numberText.format(scale.lossPercent)}% weight loss`;
+  return <svg className="ar-chart" viewBox="0 0 515 78" role="img" aria-label={`Cachexia continuum: ${band?.name ?? scale.band}, ${recordedLoss} over six months`}>
+    {cachexiaBands.map(({ id, name, fill, ink }, index) => {
+      const x = index * 130;
+      const selected = id === scale.band;
+      return <g key={id}>
+        {selected && <>
+          <text x={x + 62} y="12" textAnchor="middle" fontSize="8.1" fontWeight="700" fill={ink}>Weight-loss band</text>
+          <path d={`M${x + 58} 16h8l-4 6z`} fill={ink}/>
+        </>}
+        <rect x={x} y="23" width="124" height="26" rx="5" fill={fill} stroke={selected ? ink : "none"}/>
+        <text x={x + 62} y="39.5" textAnchor="middle" fontSize="11" fontWeight="700" fill={ink}>{name}</text>
+      </g>;
+    })}
+    <text x="0" y="66" fontSize="8.1" fill="#46606a">{recordedLoss} over six months</text>
+  </svg>;
+}
+
+function assessedWeight(report: GeneratedReport, id: string) {
+  const metric = report.metrics.find(item => item.source === "assessment" && item.id === id);
+  const weight = Number(metric?.value);
+  return Number.isFinite(weight) && weight > 0 ? weight : null;
+}
+
+export function WeightTrajectory({ report, historicalOnly = false }: { report: GeneratedReport; historicalOnly?: boolean }) {
+  const series = cleanWeights(report).filter(item => item.date !== null).slice(-4);
+  const dated = series.map(item => ({ weight: item.kg, label: reportDate(item.date).replace(/ \d{4}$/, "") }));
+  let actual = dated;
+  if (!historicalOnly) {
+    const earlier = assessedWeight(report, "weight_six_months_kg");
+    const previous = assessedWeight(report, "previous_weight_kg");
+    const current = assessedWeight(report, "current_weight_kg");
+    if ((earlier !== null || previous !== null) && current !== null) {
+      // A reported baseline belongs to this assessment. Longitudinal dated
+      // measurements are shown separately in Monitor.
+      actual = [
+        ...(earlier === null ? [] : [{ weight: earlier, label: "6 mo earlier" }]),
+        ...(previous === null ? [] : [{ weight: previous, label: "1 mo earlier" }]),
+        { weight: current, label: "Assessment" },
+      ];
+    } else if (!actual.length && current !== null) {
+      actual = [{ weight: current, label: "Assessment" }];
+    }
+  }
+  const projection = historicalOnly ? undefined : report.reportSections?.weightProjection;
+  if (!actual.length && projection) actual.push({ weight: projection.baselineWeightKg, label: "Assessment" });
+  const points = projection
+    ? [...actual, { weight: projection.projectedWeightKg, label: "+14 days" }]
+    : actual;
+  if (points.length < 2) return null;
+  const displayMass = (weight: number) => report.weightDisplayUnit === "lb" ? kgToPounds(weight) : weight;
+  const masses = points.map(item => displayMass(item.weight));
+  const min = Math.min(...masses);
+  const max = Math.max(...masses);
+  const spread = Math.max(max - min, 2);
+  const bottom = min - spread * .16;
+  const top = max + spread * .16 + (max - min < 1 ? 1 : 0);
+  const toY = (weight: number) => 116 - (weight - bottom) / (top - bottom) * 89;
+  const plotted = masses.map((value, i) => ({ x: 32 + i * 187 / (masses.length - 1), y: toY(value), value }));
+  const projectedPoint = projection ? plotted.at(-1) : null;
+  const baselinePoint = projection ? plotted.at(-2) : null;
+  return <figure className="ar-weight-trajectory" style={{ margin: 0 }}>
+    <svg className="ar-chart" viewBox="0 0 250 156" role="img" aria-label={points.map((point, i) => `${point.label}: ${numberText.format(masses[i]!)} ${report.weightDisplayUnit === "lb" ? "lb" : "kg"}`).join(", ")}>
+      {[0, 1, 2, 3].map(i => {
+        const value = bottom + (top - bottom) * i / 3;
+        const y = toY(value);
+        return <g key={i}>
+          <line x1="27" x2="228" y1={y} y2={y} stroke="#d9e4e6" strokeWidth=".55"/>
+          <text x="23" y={y + 2.3} textAnchor="end" fill="#46606a" fontSize="6.7">{numberText.format(value)}</text>
+        </g>;
+      })}
+      <polyline points={plotted.slice(0, actual.length).map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke="#1f7f82" strokeWidth="2.2"/>
+      {projectedPoint && baselinePoint && <line x1={baselinePoint.x} y1={baselinePoint.y} x2={projectedPoint.x} y2={projectedPoint.y} stroke="#b8433b" strokeWidth="1.7" strokeDasharray="4 3"/>}
+      {plotted.map(({ x, y, value }, index) => <g key={index}>
+        <circle cx={x} cy={y} r="3.2" fill={projectedPoint === plotted[index] ? "#fff" : "#1f7f82"} stroke={projectedPoint === plotted[index] ? "#b8433b" : "#1f7f82"}/>
+        <text x={x} y={y - 6} textAnchor="middle" fontSize="8.1" fontWeight="700" fill={projectedPoint === plotted[index] ? "#b8433b" : "#155d61"}>{numberText.format(value)}</text>
+        <text x={x} y="133" textAnchor="middle" fontSize="6.9" fill="#46606a">{points[index]?.label}</text>
+      </g>)}
+      <text x="27" y="148" fontSize="6.9" fill="#46606a">{report.weightDisplayUnit === "lb" ? "Weight (lb)" : "Weight (kg)"}</text>
+    </svg>
+    {projection && <figcaption className="ar-small">{numberText.format(projection.lossPercent)}% projected weight loss over {projection.horizonDays} days.</figcaption>}
+  </figure>;
+}
+
+const phaseColors: Partial<Record<string, string>> = {
+  "Pre-cycle": "#1f7f82", "Hot zone": "#b8433b", Nadir: "#5b4a8a", Recovery: "#2f8a57",
+};
+const toxicityMarks: ReadonlyArray<{ match: RegExp; icon: ApprovedIllustration; color: string }> = [
+  { match: /hyperglycaemia|hyperglycemia|glucose/i, icon: "energy", color: "#a46d17" },
+  { match: /taste/i, icon: "careTaste", color: "#a46d17" },
+  { match: /nausea|vomit/i, icon: "careNausea", color: "#b8433b" },
+  { match: /mucositis|sore mouth/i, icon: "careMouth", color: "#b8433b" },
+  { match: /diarrh/i, icon: "careDigestion", color: "#b8433b" },
+  { match: /neuropath|cold/i, icon: "muscle", color: "#5b4a8a" },
+  { match: /neutropenia|nadir/i, icon: "cycleNadir", color: "#5b4a8a" },
+  { match: /fluid|oedema|edema/i, icon: "fluid", color: "#1f7f82" },
+];
+type Cycle = NonNullable<ApprovedReportSections["cycle"]>;
+
+export function PhaseTimeline({ cycle, windows }: { cycle: Cycle; windows?: NonNullable<Cycle["windows"]> }) {
+  const chartStart = 159;
+  const startsAtZero = Boolean(windows?.some(window => window.startDay === 0));
+  const firstDay = startsAtZero ? 0 : 1;
+  const step = (508 - chartStart) / (cycle.days - firstDay + 1);
+  const position = (day: number) => chartStart + (day - firstDay) * step;
+  const ticks = [...new Set([firstDay, ...Array.from({ length: Math.floor(cycle.days / 3) }, (_, i) => 3 * (i + 1)), cycle.days])];
+  const rows = windows?.length ? windows.map(window => ({
+    ...window,
+    detail: window.classLabel,
+    color: phaseColors[window.phase] ?? "#1f7f82",
+  })) : cycle.phases.map(phase => ({ ...phase, detail: null, color: phaseColors[phase.label] ?? "#1f7f82" }));
+  const rowHeight = 25;
+  const height = 23 + rows.length * rowHeight;
+  return <svg className="ar-chart ar-phase-chart" viewBox={`0 0 515 ${height}`} role="img" aria-label={rows.map(row => `${row.label}: days ${row.startDay} to ${row.endDay}`).join(", ")}>
+    {ticks.map(day => {
+      const x = position(day) + step / 2;
+      return <g key={day}>
+        <line x1={x} x2={x} y1="17" y2={height - 6} stroke="#d9e4e6" strokeWidth=".6"/>
+        <text x={x} y="11" textAnchor="middle" fontSize="7" fill="#46606a">D{day}</text>
+      </g>;
+    })}
+    {rows.map(({ label, detail, startDay, endDay, color }, index) => {
+      const mark = toxicityMarks.find(item => item.match.test(label));
+      const ink = mark?.color ?? color;
+      const x = position(startDay);
+      const width = (endDay - startDay + 1) * step;
+      const y = 19 + index * rowHeight;
+      const windowLabel = startDay === endDay ? `D${startDay}` : `D${startDay}–D${endDay}`;
+      return <g key={index}>
+        <foreignObject x="0" y={y - 2} width={chartStart - 6} height={rowHeight}>
+          <div className="ar-window-label">
+            <ReportIcon name={mark?.icon ?? "cyclePreparation"}/>
+            <div><strong>{label}</strong>{detail && <span>{detail}</span>}</div>
+          </div>
+        </foreignObject>
+        <rect x={x} y={y} width={width} height="19" rx="8" fill={ink}/>
+        {width >= 28 && <text x={x + 4} y={y + 13} fontSize="7" fontWeight="600" fill="#fff">{windowLabel}</text>}
+        {width < 28 && <text x={x + width / 2} y={y + 13} textAnchor="middle" fontSize="6.4" fontWeight="600" fill="#fff">{startDay}</text>}
+      </g>;
+    })}
+  </svg>;
+}
