@@ -883,6 +883,7 @@ for (const runtimeEnvironment of ["development", "test", "production"] as const)
       for (const [path, method] of [[base, "GET"], [base + "/regenerate", "POST"], [base + "/refresh-pdf", "POST"]]) {
         expect((await app.request(path!, { method, headers })).status).toBe(enabled ? 400 : 404);
       }
+      expect((await app.request("/v1/organizations/invalid/assessments/invalid/copy-draft", { method: "POST", headers })).status).toBe(enabled ? 400 : 404);
       // The download route remains available with diagnostics disabled.
       expect((await app.request(base + "/pdf", { headers })).status).toBe(400);
     });

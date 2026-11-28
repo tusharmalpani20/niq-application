@@ -8,6 +8,7 @@ import { initializeAssessmentSchema, saveAssessmentSchema, assessmentRevisionSch
 import { ServiceError } from "./services/application";
 import { GeneratedReportService } from "./services/generated-report";
 import type { AssessmentWorkflowService } from "./services/assessment-workflow";
+import { copyCompletedAssessment } from "./services/assessment-draft-copy";
 const json=async(c:any)=>{try{return await c.req.json();}catch(error){if(!(error instanceof SyntaxError))throw error;throw new ServiceError("VALIDATION_ERROR","Invalid JSON request.");}};
 const id=z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const parse=<T>(schema:z.ZodType<T>,value:unknown):T=>{const result=schema.safeParse(value);if(!result.success)throw new ServiceError("VALIDATION_ERROR","The request is invalid.");return result.data;};
@@ -52,6 +53,11 @@ export function mountAssessmentRoutes(app:Hono<any>,service:AssessmentWorkflowSe
     if (!developmentToolsEnabled) throw new ServiceError("NOT_FOUND","Report workspace not found.");
     await next();
   };
+  app.post(`${base}/assessments/:assessmentId/copy-draft`, diagnosticsOnly, async c => {
+    const p = parts(c);
+    const { requestKey } = parse(z.object({ requestKey: z.uuid() }).strict(), await json(c));
+    return c.json(await copyCompletedAssessment(service, p.actor, p.org, p.assessment, requestKey, p.context), 201);
+  });
   app.get(generated,diagnosticsOnly,async c=>{const p=await generatedParts(c);return c.json(await generatedReports.read(p.actor,p.org,p.assessment));});
   app.post(generated+"/regenerate",diagnosticsOnly,async c=>{const p=await generatedParts(c);return c.json(await generatedReports.regenerate(p.actor,p.org,p.assessment,{requestId:c.get("requestId")}),202);});
   app.get(generated+"/pdf",async c=>{
