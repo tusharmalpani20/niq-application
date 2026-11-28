@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarDays, CircleDot, Clock, FlaskConical, Package } from "lucide-react";
 import type { GeneratedReport, GeneratedReportProductPlan } from "@niq/application-contracts";
-import { productBenefits, reportDate } from "./generated-report-format";
+import { productBenefits, reportDate, reportProductCatalogEntry } from "./generated-report-format";
 
 function ProductImage({ source, name }: { source?: string | null; name: string }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
@@ -17,8 +17,7 @@ export function ProductRecommendationCards({ report, plans }: { report: Generate
   return <section className="cr-supplement cr-recommendations">
     <div className="cr-advice-heading"><span className="cr-advice-icon"><Package size={20} aria-hidden="true"/></span><h3>Nutritional supplement recommendations</h3></div>
     <div className="cr-recommendation-list">{plans.flatMap(plan => plan.items.map((item, index) => {
-      const catalog = report.productCatalog?.find(product => [product.name, ...(product.aliases ?? [])]
-        .some(name => name.trim().toLowerCase() === item.productName.trim().toLowerCase()));
+      const catalog = reportProductCatalogEntry(report, item.productName);
       const benefits = productBenefits(report, item.productName);
       const frequency = item.timesPerDay != null ? (item.timesPerDay === 1 ? "Once daily" : `${item.timesPerDay} times daily`) : null;
       const timing = [frequency, item.mealTiming].filter(Boolean).join(" · ") || "—";

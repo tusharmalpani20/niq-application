@@ -10,6 +10,8 @@ import { WeightTrend } from "./GeneratedReportWeightTrend";
 import { ProductRecommendationCards } from "./ProductRecommendationCards";
 import { formatGenderAnswer } from "./formatGenderAnswer";
 import { readableClosingSummary, isSymptomCareReference, patientReportedCare, readableReportEmphasis, withoutRepeatedTargets } from "./report-readability";
+import { ApprovedNiqReportLayout } from "./ApprovedNiqReportLayout";
+import { ApprovedNiqReportPreview } from "./ApprovedNiqReportPreview";
 import "./generated-report.css";
 
 type ReportBranding = Required<TenantBranding>;
@@ -304,6 +306,9 @@ function isObservationOnlyFinding(text: string) {
 
 function GeneratedReportPreviewWithContext({ report }: { report: GeneratedReport }) {
   const { branding } = useBranding();
+  if (report.reportSections?.version === 1) {
+    return <ApprovedNiqReportPreview report={report} organizationName={branding.displayName}/>;
+  }
   return <GeneratedReportPreviewContent report={report} branding={branding}/>;
 }
 
@@ -314,6 +319,9 @@ export function GeneratedReportPreview({ report, branding }: { report: Generated
 }
 
 function GeneratedReportPreviewContent({ report, branding }: { report: GeneratedReport; branding: ReportBranding }) {
+  if (report.reportSections?.version === 1) {
+    return <ApprovedNiqReportLayout report={report} organizationName={branding.displayName}/>;
+  }
   const faceMetrics = report.metrics.filter(metric => metric.source === "face_scan" && metric.id !== "hba1c");
   const faceMetric = (id: string) => faceMetrics.find(metric => metric.id === id);
   const faceScores = ["vital_iq_points", "wellness_score", "health_risk_score"].map(faceMetric).filter((metric): metric is ReportMetric => Boolean(metric));

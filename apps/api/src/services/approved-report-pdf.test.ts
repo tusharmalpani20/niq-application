@@ -1,0 +1,819 @@
+import { expect, test } from "bun:test";
+import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFaceScanAdditionalMetricGroups, type ApprovedFoodGuide, type GeneratedReport } from "@niq/application-contracts";
+import { chromium } from "playwright-core";
+import sharp from "sharp";
+import { paginateApprovedReport, waitForApprovedReportMedia } from "../../../web/src/features/assessments/approved-report-pagination";
+import { renderGeneratedReportHtml, renderGeneratedReportPdf } from "./report-pdf";
+
+const veryLongGuidance = Array.from({ length: 9 }, () => "Retain the approved care guidance and each condition attached to the advice.").join(" ");
+const longRows = Array.from({ length: 30 }, (_, index) => ({
+  id: `row-${index + 1}`,
+  classId: "fixture-class",
+  classLabel: "Fixture drug class",
+  treatmentTypeId: "fixture-treatment",
+  effect: `Supported effect ${index + 1}`,
+  riskDots: 2 as const,
+  frequencyBasis: "Source description",
+  intervention: veryLongGuidance,
+  escalation: "Contact the treating team if the recorded triggers apply.",
+  actionOwner: "Clinician",
+  rationale: "Verified reason.",
+  referenceIds: ["drug:1"],
+}));
+const vitalDetails = [
+  ["heart_rate", "Heart rate"], ["oxygen_saturation", "Oxygen saturation"], ["respiratory_rate", "Breathing rate"],
+  ["systolic", "Systolic blood pressure"], ["diastolic", "Diastolic blood pressure"],
+  ["wellness_points", "Wellness score points"], ["stress_points", "Stress index points"],
+  ["scan_age_years", "Age at scan"], ["scan_gender", "Gender at scan"], ["scan_height_cm", "Height at scan"],
+  ["scan_weight_kg", "Weight at scan"], ["scan_posture", "Posture"],
+  ...reportFaceScanAdditionalMetricGroups.flatMap(group => group.metrics.map(({ id, label }) => [id, label])),
+  ["physiological_score", "Physiological health"], ["mental_wellbeing_score", "Mental wellbeing score"], ["stress_band", "Stress band"],
+].map(([id, label], index): GeneratedReport["metrics"][number] => ({
+  id: id!, label: label!, value: "Recorded", source: "face_scan",
+  ...(index % 7 === 0 ? { outsideReferenceRange: true, referenceRange: "Reference range at rest" } : {}),
+}));
+const monitoring = {
+  steps: [
+    { key: "counselling", guidance: "Dietary counselling and an enriched diet.", referenceIds: ["drug:1"] },
+    { key: "oral", guidance: "Medical nutrition indicated.", trigger: "Saved intake threshold.", included: true, referenceIds: [] },
+    { key: "enteral", trigger: "If oral intake remains inadequate.", referenceIds: [] },
+  ],
+  measurements: [
+    { id: "magnesium", parameter: "Magnesium", baseline: "Pre-cycle", referenceIds: ["drug:1"] },
+    { id: "weight", parameter: "Body weight", followUp: "Each treatment cycle", trigger: "Saved weight trigger.", referenceIds: [] },
+  ],
+  checklist: [{ id: "phase", label: "Confirm the recorded supplement phase." }],
+} satisfies NonNullable<NonNullable<GeneratedReport["reportSections"]>["monitoring"]>;
+const report: GeneratedReport = {
+  id: "local-render-fixture",
+  revision: 1,
+  status: "READY",
+  runId: "test",
+  model: "gpt-6-luna",
+  promptVersion: "fixture",
+  generatedAt: "2026-11-28T12:30:00Z",
+  approvedAt: null,
+  patient: { displayName: "Fixture Patient", reference: "P-DEMO", dateOfBirth: "1970-01-01", gender: "FEMALE" },
+  assessment: { id: "a-fixture", reference: "A-DEMO", facilityName: "Fixture Facility", completedAt: "2026-11-27T12:30:00Z", submissionId: "sub-fixture", scoreRevision: 1, ruleVersionId: "rule-fixture", checksum: "f".repeat(64) },
+  assessmentAnswerCoverage: { answered: 5, total: 6 },
+  classification: { id: "moderate", label: "Moderate risk", score: 21, color: "amber" },
+  clinicalFacts: [{ label: "Diagnosis", value: "Fixture diagnosis" }],
+  decision: { productStageChoice: null, plannedTreatmentStartDate: null },
+  metrics: [
+    { id: "vital_iq_points", label: "Vital IQ points", value: "4", source: "face_scan" },
+    { id: "wellness_score", label: "Wellness score", value: "81", unit: "/100", source: "face_scan" },
+    { id: "health_risk_score", label: "Health risk score", value: "18", unit: "/100", source: "face_scan" },
+    ...vitalDetails,
+    { id: "bmi", label: "BMI", value: "26.7", source: "assessment" },
+    { id: "current_weight_kg", label: "Current weight", value: "60", unit: "kg", source: "assessment" },
+    { id: "previous_weight_kg", label: "Weight 1 month ago", value: "62", unit: "kg", source: "assessment" },
+    { id: "weight_six_months_kg", label: "Weight 6 months ago", value: "65", unit: "kg", source: "assessment" },
+  ],
+  weightHistory: [{ date: "2026-10-20", kg: 61 }, { date: "2026-11-27", kg: 60 }],
+  guidance: { sections: [] },
+  narrative: { overview: "", keyFindings: "", actionSummary: "", monitoringSummary: "", overallSummary: "Keep the **approved information** readable." },
+  reportSections: {
+    version: 1,
+    nutritionTargets: { weightKg: 60, weightBasis: "actual", energy: { perDay: { min: 1800, max: 2100 }, perKg: { min: 30, max: 35 } }, notes: [] },
+    drugClassRows: longRows,
+    references: [{ id: "drug:1", text: "Approved test evidence", url: "https://example.com/reference" }],
+    monitoring,
+  },
+  issues: [],
+  issueResolution: null,
+  artifact: null,
+};
+const brand = { name: "Fixture Clinic", primaryColor: "#155d61" };
+
+test("approved report print assets and HTML share all sections and keep branding on the cover", async () => {
+  const html = await renderGeneratedReportHtml(report, brand);
+  expect(html).toContain(".niq-approved-report .ar-page-body");
+  expect(html).toContain('data:image/svg+xml;base64,');
+  expect(html).toContain("data:font/woff2;base64,");
+  expect(html).toContain("Knowledge Partner");
+  for (const name of ["nutra-iq-logo.png", "eioms-logo.png"]) {
+    const logo = await Bun.file(new URL(`../../../web/public/${name}`, import.meta.url)).arrayBuffer();
+    expect(html).toContain(`data:image/png;base64,${Buffer.from(logo).toString("base64")}`);
+  }
+  expect(html).toContain("6 mo earlier: 65 kg");
+  expect(html).toContain("1 mo earlier: 62 kg");
+  expect(html).toContain("Approved test evidence");
+  expect(html).toContain('href="#ar-ref-1"');
+  expect(html).toContain("1,800–2,100");
+  expect(html).toContain("<strong>approved information</strong>");
+  expect(html).toContain("Nutrition support escalation ladder");
+  expect(html).toContain("Clinician verification");
+  expect(html).toContain("Based on an assessment 83% complete.");
+  expect(html).toContain("at the time of assessment (83% complete). It supports, and does not replace, the clinical judgement");
+  expect(html).toContain("<b>Not a prescription.</b> Food, supplement and fluid recommendations become active only after review and signature by a qualified clinician.");
+  expect(html).toContain("processed under India’s Digital Personal Data Protection Act, 2023.");
+  expect(html).toContain("<b>Emergency.</b> This report is not an emergency service.");
+  expect(html).toContain("Conflict of interest.");
+  expect(html).not.toContain("Gap corrections");
+  expect(html).not.toContain("Report v2.0 (indicative)");
+  expect(html).not.toContain('aria-label="Cachexia continuum:');
+  expect(html).not.toContain("Aishwarya Gupte");
+  const inner = html.slice(html.indexOf('data-report-title="At a Glance"'));
+  expect(inner).not.toContain(">Missing inputs</b>");
+  expect(inner).not.toContain("nutra-iq-logo");
+  expect(inner).not.toContain("EIOMS");
+});
+
+test("At a Glance prints the saved missing inputs beside assessment completion", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    missingReportInputs: ["six-month weight", "food allergy status"],
+  }, brand);
+  const glance = html.split('data-report-title="At a Glance"')[1]!.split('data-report-title="Vital IQ"')[0]!;
+  expect(glance).toContain("Based on an assessment 83% complete.");
+  expect(glance).toContain("<b>Missing inputs</b> · six-month weight, food allergy status.");
+});
+
+test("Assess explains the missing six-month weight without using the one-month weight for GLIM or cachexia", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    metrics: report.metrics.filter(metric => metric.id !== "weight_six_months_kg"),
+  }, brand);
+  expect(html).toContain("Six-month weight was not recorded.");
+  expect(html).toContain("GLIM criteria check");
+  expect(html).toContain("1 mo earlier: 62 kg");
+  expect(html).not.toContain('aria-label="Cachexia continuum:');
+  expect(html).not.toContain("BMI criterion not met");
+});
+
+test("the approved PDF displays individualised fluid guidance and a text-only pending supplement plan", async () => {
+  const fluid = "Sodium and fluid advice is individualised and set with the oncologist or cardiologist.";
+  const reason = "Cancer type is needed to check product exceptions.";
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportSections: {
+      ...report.reportSections!,
+      nutritionTargets: { ...report.reportSections!.nutritionTargets!, notes: [fluid] },
+    },
+    productPlans: [],
+    guidance: { sections: [{ id: "supplement-plan-withheld", kind: "product", title: "Supplement plan pending", text: reason }] },
+  }, brand);
+  const assess = html.split('data-report-title="A. Assess"')[1]!.split('data-report-title=')[0]!;
+  expect(assess).toContain(fluid);
+  expect(assess).not.toContain(">Fluid</");
+  const supplements = html.split('data-report-title="Supplements"')[1]!.split('data-report-title=')[0]!;
+  expect(supplements).toContain("Supplement plan pending");
+  expect(supplements).toContain(reason);
+  expect(supplements).not.toContain("EON Therapy phase map");
+  expect(supplements).not.toContain("Daily quantity");
+});
+
+test("Assess prints the saved BMI result and marks the approved cachexia band when weight is recorded", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportSections: {
+      ...report.reportSections!,
+      glimBmi: { bmi: 26.7, ageYears: 56, band: "not_low_bmi" },
+      cachexia: { band: "cachexia", lossPercent: 7.7 },
+    },
+  }, brand);
+  expect(html).toContain("GLIM criteria check");
+  expect(html).toContain("26.7 kg/m²");
+  expect(html).toContain("BMI criterion not met");
+  expect(html).toContain("7.7% weight loss over six months");
+  expect(html).toContain("Only the BMI criterion is evaluated here.");
+  expect(html).not.toContain("Six-month weight was not recorded.");
+});
+
+test("the cycle map prints supplied actions with citations and retains the matching class detail", async () => {
+  const cycle = approvedReportSectionsSchema.shape.cycle.parse({
+    days: 21, overview: "", referenceIds: ["drug:1"],
+    phases: [{ label: "Hot zone", startDay: 1, endDay: 6 }, { label: "Nadir", startDay: 7, endDay: 14 }],
+    windows: [{ label: "Nausea", startDay: 1, endDay: 6, classLabel: "Taxanes", phase: "Hot zone" }],
+    actions: [{ phase: "Hot zone", label: "If nausea occurs", text: "Small, frequent, bland meals.", referenceIds: ["drug:1"] }],
+    sections: [{ id: "taxanes", title: "Taxanes", panels: [
+      { heading: "Hot zone D1–D6", guidance: "Toxicities: Nausea" },
+      { heading: "Nadir\nD7–D14", guidance: "Toxicities: Neutropenia" },
+    ] }],
+  });
+  const html = await renderGeneratedReportHtml({
+    ...report, reportSections: { ...report.reportSections!, cycle },
+  }, brand);
+  const page = html.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
+  expect(page).toContain("Hot zone (D1–D6)");
+  expect(page).toContain("Nadir (D7–D14)");
+  expect(page).toContain("<b>If nausea occurs</b> · Small, frequent, bland meals.");
+  expect(page).toContain('href="#ar-ref-1"');
+  expect(page).toContain("Toxicities: Nausea");
+  expect(page).toContain("Toxicities: Neutropenia");
+});
+
+test("the report flags planned or current immunotherapy only when no guidance matches", async () => {
+  const note = "No guidance matched. Confirm the drug class with the oncology team.";
+  const clinicalFacts = [{ label: "Planned treatment", value: "Chemotherapy (Cytotoxic), Immunotherapy" }];
+  const reportSections = { ...report.reportSections!, drugClassRows: [longRows[0]!] };
+  const unmatched = await renderGeneratedReportHtml({ ...report, clinicalFacts, reportSections }, brand);
+  const reckoner = unmatched.split('data-report-title="Clinician ready reckoner"')[1]!.split('data-report-title=')[0]!;
+  expect(reckoner).toContain(note);
+  const matched = await renderGeneratedReportHtml({ ...report, clinicalFacts, reportSections: {
+    ...reportSections, drugClassRows: [{ ...longRows[0]!, treatmentTypeId: "current_cancer_treatment_immunotherapy" }],
+  } }, brand);
+  expect(matched).not.toContain(note);
+  const noRows = await renderGeneratedReportHtml({ ...report, clinicalFacts: [{ label: "Current treatment", value: "Immunotherapy" }],
+    reportSections: { ...reportSections, drugClassRows: [] },
+  }, brand);
+  const anticipate = noRows.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
+  expect(anticipate).toContain(note);
+});
+
+test("a 21-day timeline and two drug-class guides fit on the same printed page", async () => {
+  const phases = [
+    { label: "Pre-cycle", startDay: 15, endDay: 21 },
+    { label: "Hot zone", startDay: 1, endDay: 6 },
+    { label: "Nadir", startDay: 7, endDay: 14 },
+  ];
+  const classes = ["Taxanes", "Platinum agents"];
+  const guidance = "Toxicities: watch for symptoms during this phase and keep the recorded guidance with the relevant drug class.";
+  const cycle = approvedReportSectionsSchema.shape.cycle.parse({
+    days: 21, overview: "The pre-cycle column corresponds to the recovery window of the previous cycle. Certain effects can occur at any time and are not determined by cycle length.",
+    referenceIds: ["drug:1"], phases,
+    windows: classes.flatMap(classLabel => ["Steroid-premedication hyperglycaemia", "Nausea", "Taste change", "Diarrhoea"].map(label => ({
+      ...phases[1], label, classLabel, phase: "Hot zone",
+    }))),
+    actions: phases.flatMap(({ label: phase }) => ["First action", "Second action", "Third action"].map(label => ({
+      phase, label, text: "Follow the approved guidance for this phase and contact the treating team as directed.", referenceIds: ["drug:1"],
+    }))),
+    sections: classes.map(title => ({ id: title, title, panels: [...phases.map(phase => ({
+      heading: `${phase.label}\nD${phase.startDay}–D${phase.endDay}`, guidance,
+    })), { heading: "Late / cumulative across cycles", guidance }] })),
+  });
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(await renderGeneratedReportHtml({ ...report, reportSections: { ...report.reportSections!, cycle } }, brand));
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const anticipate = page.locator('[data-report-title="B. Anticipate"]');
+    expect(await anticipate.count()).toBe(1);
+    expect(await anticipate.locator(".ar-window-label strong").count()).toBe(8);
+    expect(await anticipate.locator(".ar-phase-actions li").count()).toBe(9);
+    expect(await anticipate.locator(".ar-cycle-section h3").allTextContents()).toEqual(classes);
+    expect(await anticipate.locator(".ar-cycle-section tbody td:nth-child(2)").allTextContents()).toEqual(Array(8).fill(guidance));
+    expect(await anticipate.locator('a[href="#ar-ref-1"]').count()).toBe(10);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Monitor prints the approved pathway, four-column schedule and clinician sign-off on one page", async () => {
+  const intakeTrigger = "Intake below 50% of requirement for more than 1 week, or 50–75% for more than 2 weeks: medical nutrition indicated.";
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(await renderGeneratedReportHtml({
+      ...report,
+      narrative: { ...report.narrative, monitoringSummary: "Unconfirmed narrative scheduling." },
+      reportSections: {
+        ...report.reportSections!,
+        references: [...report.reportSections!.references, { id: "drug:2", text: "Second approved source." }, { id: "cycle:1", text: "Approved cycle source." }],
+        cycle: {
+          days: 21, overview: "", phases: [{ label: "Pre-cycle", startDay: 15, endDay: 21 }],
+          sections: [{ id: "platinum", title: "Platinum agents", panels: [{ heading: "Pre-cycle\nD-7 to D0", guidance: "Toxicities: Hydration status, baseline Mg" }] }],
+          referenceIds: ["cycle:1"],
+        },
+        monitoring: {
+          ...monitoring,
+          steps: [...monitoring.steps].reverse().map(step => step.key === "oral" ? { ...step, trigger: intakeTrigger } : step),
+          measurements: [
+            monitoring.measurements[1]!,
+            { id: "intake", parameter: "Dietary intake", trigger: intakeTrigger },
+            { id: "electrolytes", parameter: "Magnesium", baseline: "Pre-cycle magnesium (platinum guidance).", referenceIds: ["drug:2", "cycle:1", "drug:1"] },
+          ],
+          checklist: [
+            { id: "patient_handout", label: "Review the patient handout." },
+            { id: "fluid_sodium", label: "Confirm the fluid and sodium advice." },
+            { id: "swallowing", label: "Confirm suitable food texture." },
+            { id: "product_plan", label: "Confirm the recorded supplement phase." },
+            { id: "regimen", label: "Confirm the treatment schedule." },
+          ],
+        },
+      },
+    }, brand));
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const monitor = page.locator('[data-report-title="D. Monitor"]');
+    expect(await monitor.count()).toBe(1);
+    expect(await monitor.locator(".ar-monitor-step b").allTextContents()).toEqual([
+      "1 · Counselling", "2 · Medical nutrition", "3 · Enteral nutrition",
+    ]);
+    expect(await monitor.getByText("Oral supplements in plan").count()).toBe(1);
+    const thresholds = ["below 50%", "more than 1 week", "50–75%", "more than 2 weeks"];
+    const ladderTrigger = monitor.locator(".ar-monitor-step-oral .ar-monitor-trigger");
+    expect(await ladderTrigger.locator(".ar-monitor-threshold").allTextContents()).toEqual(thresholds);
+    expect(await ladderTrigger.locator(".ar-monitor-action").textContent()).toBe(" medical nutrition indicated.");
+    expect(await ladderTrigger.textContent()).toBe(`Trigger${intakeTrigger}`);
+    expect(await monitor.getByText("Parenteral nutrition").count()).toBe(0);
+    expect(await monitor.getByText("Unconfirmed narrative scheduling.").count()).toBe(0);
+    expect(await monitor.getByRole("columnheader").allTextContents()).toEqual(["Parameter", "Baseline", "Follow-up", "Trigger to act"]);
+    const rows = monitor.locator(".ar-monitor-table tbody tr");
+    expect(await rows.nth(0).locator("th,td").allTextContents()).toEqual(["Body weight", "", "Each treatment cycle", "Saved weight trigger."]);
+    expect(await rows.nth(1).locator("th,td").allTextContents()).toEqual(["Dietary intake", "", "", intakeTrigger]);
+    expect(await rows.nth(1).locator(".ar-monitor-threshold").allTextContents()).toEqual(thresholds);
+    expect(await rows.nth(1).locator(".ar-monitor-threshold").first().evaluate(element => getComputedStyle(element).display)).toBe("inline");
+    expect(await rows.nth(2).locator("th,td").allTextContents()).toEqual(["Magnesium1, 2", "Pre-cycle magnesium (platinum guidance).", "", ""]);
+    expect(await rows.nth(2).getAttribute("class")).toBe("ar-monitor-lab-start");
+    expect(await rows.nth(2).locator('a[href="#ar-cycle-pre-cycle"]').count()).toBe(1);
+    expect(await page.locator('#ar-cycle-pre-cycle').innerText()).toContain("baseline Mg");
+    expect(await monitor.locator('a[href="#ar-ref-1"]').count()).toBeGreaterThan(0);
+    expect(await monitor.locator(".ar-followup-review li").allTextContents()).toEqual([
+      "Confirm the treatment schedule.", "Confirm the recorded supplement phase.", "Confirm suitable food texture.",
+      "Confirm the fluid and sodium advice.", "Review the patient handout.",
+    ]);
+    expect(await monitor.locator(".ar-followup-signoff p").allTextContents()).toEqual([
+      "Reviewing dietitian · signature · date", "Treating oncologist · signature · date", "Next NIQ reassessment",
+    ]);
+    const { monitoring: _monitoring, ...savedSections } = report.reportSections!;
+    await page.setContent(await renderGeneratedReportHtml({
+      ...report,
+      reportSections: savedSections,
+      narrative: { ...report.narrative, monitoringSummary: "Review the **saved observation**.\nRecord weight as directed." },
+    }, brand));
+    const savedRows = monitor.locator(".ar-monitor-table tbody tr");
+    expect(await savedRows.nth(0).locator("th,td").allTextContents()).toEqual(["Review the saved observation.", "", "", ""]);
+    expect(await savedRows.nth(1).locator("th,td").allTextContents()).toEqual(["Record weight as directed.", "", "", ""]);
+    expect(await monitor.locator(".ar-monitor-step").count()).toBe(0);
+    expect(await monitor.locator(".ar-followup-review li").count()).toBe(0);
+  } finally { await browser.close(); }
+}, 30_000);
+
+test("the clinician table uses verified exact highlights and preserves escalation instructions", async () => {
+  const { reportSections } = report;
+  const first = reportSections!.drugClassRows[0]!;
+  const summary = "A complete approved instruction.";
+  const remainder = "Additional detail in the approved rule.";
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportSections: { ...reportSections!, drugClassRows: [{ ...first, intervention: `• ${summary.replace(".", " .")}\n• ${remainder}` }] },
+    reportEditorial: { priorities: [], clinicianManagement: [{ rowId: first.id, lines: [summary] }] },
+  }, brand);
+  const table = html.slice(html.indexOf('<table class="ar-table ar-clinician-table"'), html.indexOf('data-report-title="C. Act"'));
+  expect(table).toContain(summary);
+  expect(table).not.toContain(remainder);
+  expect(table).not.toContain("Action owner");
+  expect(table).toContain(first.escalation);
+  expect(table).toContain('href="#ar-ref-1"');
+});
+
+test("reduced intake links to the Assess targets and preserves the other approved guidance", async () => {
+  const { reportSections } = report;
+  const escalation = "• Intake below 50% of requirement for more than 1 week: medical nutrition indicated.";
+  const actions = "• Stepwise: dietary counselling and an enriched diet.\n• In moderately malnourished: Dietitian review each cycle.";
+  const row = { ...reportSections!.drugClassRows[0]!, id: "workbook_98", classId: null, classLabel: "All cytotoxic classes",
+    effect: "Reduced intake · weight loss", escalation,
+    intervention: `• Energy about 25–30 kcal/kg/day and protein above 1 up to 1.5 g/kg/day, with a protein source at each meal (eggs, dal, paneer, curd, sprouts, milk).\n${actions}`,
+  };
+  const cases = [
+    { diet: "Vegetarian", nutritionTargets: reportSections!.nutritionTargets, examples: "dal, paneer, curd, sprouts, milk" },
+    { diet: "Eggetarian", nutritionTargets: undefined, examples: "eggs, dal, paneer, curd, sprouts, milk" },
+  ];
+  for (const { diet, nutritionTargets, examples } of cases) {
+    const html = await renderGeneratedReportHtml({ ...report,
+      clinicalFacts: [{ label: "Diet Preference", value: diet }],
+      reportSections: { ...reportSections!, nutritionTargets, drugClassRows: [row] },
+      reportEditorial: { priorities: [], clinicianManagement: [{ rowId: row.id, lines: ["Stepwise: dietary counselling and an enriched diet."] }] },
+    }, brand);
+    const table = html.slice(html.indexOf('<table class="ar-table ar-clinician-table"'), html.indexOf('data-report-title="C. Act"'));
+    if (nutritionTargets) {
+      expect(html).toContain('id="ar-assess-nutrition-targets"');
+      expect(table).toContain('href="#ar-assess-nutrition-targets">Nutrition by risk targets in Assess</a>');
+    } else {
+      expect(table).toContain("Confirm energy and protein targets with the care team.");
+      expect(table).not.toContain('href="#ar-assess-nutrition-targets"');
+    }
+    expect(table).toContain(`Include a protein source at each meal (${examples}).`);
+    expect(table).toContain(actions);
+    expect(table).toContain(escalation);
+    expect(table).toContain('href="#ar-ref-1"');
+    expect(table).not.toContain("25–30");
+    expect(table).not.toContain("above 1 up to 1.5");
+  }
+});
+
+test("the reckoner groups a full mucositis and diarrhoea rule without dropping its approved conditions", async () => {
+  const first = report.reportSections!.drugClassRows[0]!;
+  const intervention = [
+    "• Mucositis: use a soft toothbrush.",
+    "• Mucositis: avoid acidic food when the mouth is sore.",
+    "• Diarrhoea: oral rehydration solution.",
+    "• Diarrhoea: limit fried and high-fat foods.",
+    "• In moderately malnourished: Fortify soft foods.",
+    "• Dietitian review within the cycle.",
+  ].join("\n");
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportSections: { ...report.reportSections!, drugClassRows: [{ ...first, effect: "Mucositis · diarrhoea", intervention }] },
+  }, brand);
+  const table = html.slice(html.indexOf('<table class="ar-table ar-clinician-table"'), html.indexOf('data-report-title="C. Act"'));
+  expect(table).toContain("Mucositis: use a soft toothbrush. Avoid acidic food when the mouth is sore.");
+  expect(table).toContain("Diarrhoea: oral rehydration solution. Limit fried and high-fat foods.");
+  expect(table).toContain("In moderately malnourished: Fortify soft foods.\nDietitian review within the cycle.");
+  expect(table).toContain(first.escalation);
+  expect(table).toContain('href="#ar-ref-1"');
+});
+
+test("the reckoner aligns food examples with the recorded diet and texture guidance", async () => {
+  const base = report.reportSections!.drugClassRows[0]!;
+  const taste = "If meat or fish is disliked, use alternative protein sources (eggs, dairy, dal, paneer).";
+  const rows = [
+    { ...base, id: "mucositis", effect: "Mucositis · diarrhoea", intervention: "Fortify soft foods (milk, curd, ghee, nut paste, egg) to keep energy and protein on target." },
+    { ...base, id: "taste", effect: "Taste change", intervention: `• ${taste}\n• Oral hygiene before meals.` },
+    { ...base, id: "nausea", effect: "Nausea · vomiting", intervention: "• Dry foods (toast, khichdi, murmura)." },
+  ];
+  const render = async (diet: string, symptoms: string) => {
+    const html = await renderGeneratedReportHtml({ ...report,
+      clinicalFacts: [{ label: "Diet Preference", value: diet }, { label: "Reported symptoms", value: symptoms }],
+      reportSections: { ...report.reportSections!, drugClassRows: rows },
+      reportEditorial: { priorities: [], clinicianManagement: [{ rowId: "taste", lines: [taste] }] },
+    }, brand);
+    return html.split('<table class="ar-table ar-clinician-table"')[1]!.split('</table>')[0]!;
+  };
+  const table = await render("Vegetarian", "Bloating, Dysphagia");
+  expect(table).toContain("Fortify soft foods (milk, curd, ghee, nut paste) to keep energy and protein on target.");
+  expect(table).toContain("use alternative protein sources (dairy, dal, paneer).");
+  expect(table).not.toMatch(/\beggs?\b/iu);
+  expect(table).toContain("Check with your care team before eating dry, crunchy or crumbly foods, such as crackers, whole nuts or seeds.");
+  expect(table).toContain("Dry foods (toast, khichdi, murmura).");
+  expect(table).toContain(base.escalation);
+  expect(table).toContain('href="#ar-ref-1"');
+  const eggetarian = await render("Eggetarian", "Nausea");
+  expect(eggetarian).toContain(taste);
+  expect(eggetarian).not.toContain("Check with your care team before eating dry, crunchy or crumbly foods");
+});
+
+test("the clinician table sorts risk within each drug class and prints shared reporting instructions once", async () => {
+  const first = report.reportSections!.drugClassRows[0]!;
+  const shared = "Report this to the oncologists team for appropriate treatment";
+  const fever = "• RED FLAG: Fever of 100°F or above: consult the oncologist immediately for treatment.";
+  const ownerDetails = "DIETITIAN: Saved clinician-only owner details.";
+  const common = { ...first, actionOwner: ownerDetails, escalation: `${fever}\n${shared}` };
+  const rows = [
+    { ...common, id: "taxanes-low", effect: "Taxanes low risk", riskDots: 1 as const },
+    { ...common, id: "taxanes-unrated", effect: "Taxanes unrated", riskDots: null },
+    { ...common, id: "platinum-low", classId: "platinum", classLabel: "Platinum agents", effect: "Platinum low risk", riskDots: 1 as const },
+    { ...common, id: "taxanes-high", effect: "Taxanes high risk", riskDots: 3 as const },
+    { ...common, id: "platinum-high", classId: "platinum", classLabel: "Platinum agents", effect: "Platinum high risk", riskDots: 3 as const },
+  ];
+  const render = async (drugClassRows: typeof rows) => {
+    const html = await renderGeneratedReportHtml({
+      ...report, reportSections: { ...report.reportSections!, drugClassRows },
+    }, brand);
+    return html.slice(html.indexOf('<table class="ar-table ar-clinician-table"'), html.indexOf('data-report-title="C. Act"'));
+  };
+  const table = await render(rows);
+  expect(table).not.toContain("Action owner");
+  expect(table).not.toContain(ownerDetails);
+  expect(table.match(/(?:Taxanes|Platinum) (?:high risk|low risk|unrated)/gu)).toEqual([
+    "Taxanes high risk", "Taxanes low risk", "Taxanes unrated", "Platinum high risk", "Platinum low risk",
+  ]);
+  expect(table.split(shared)).toHaveLength(2);
+  expect(table.split(fever)).toHaveLength(rows.length + 1);
+  const mixed = "Notify at the next visit.";
+  const withDistinctNote = await render(rows.map((row, index) => index === 0 ? { ...row, escalation: `${fever}\n${mixed}` } : row));
+  expect(withDistinctNote.split(shared)).toHaveLength(rows.length);
+  expect(withDistinctNote).toContain(mixed);
+});
+
+test("approved browser and print paginate the same A4 pages without losing clinician rows", async () => {
+  const careLines = Array.from({ length: 44 }, (_, index) =>
+    `Example symptom guidance ${index + 1}. Review the matching guidance with the care team.`);
+  const reportWithLongHandout = {
+    ...report,
+    narrative: { ...report.narrative, actionSummary: "Example daily habit.", effectsAdvice: careLines.join("\n") },
+  };
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const html = await renderGeneratedReportHtml(reportWithLongHandout, brand);
+    const measure = async (medium: "print" | "screen") => {
+      const page = await browser.newPage({ viewport: { width: medium === "print" ? 794 : 580, height: 1123 } });
+      try {
+        await page.route("**/*", route => route.abort());
+        await page.setContent(html);
+        await page.emulateMedia({ media: medium });
+        if (medium === "screen") await page.locator(".niq-approved-report").evaluate(root => root.classList.add("ar-paper-preview"));
+        await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map(image => image.decode())); });
+        await page.evaluate(paginateApprovedReport, undefined);
+        return await page.evaluate(() => ({
+          titles: [...document.querySelectorAll(".ar-page")].map(sheet => sheet.getAttribute("aria-label")),
+          overflow: [...document.querySelectorAll(".ar-page-body")].map(body => body.scrollHeight - body.clientHeight).filter(height => height > 1),
+          tableRowCounts: [...document.querySelectorAll(".ar-clinician-table")].map(table => table.querySelectorAll("tbody tr:not(.ar-table-group)").length),
+          vitalDetailRows: document.querySelectorAll('[data-report-title="Vital IQ"] .ar-table tbody tr').length,
+          vitalGroups: [...document.querySelectorAll(".ar-vital-column")].map(column =>
+            [...column.querySelectorAll("h3")].map(heading => heading.textContent)),
+          vitalScoreIcons: [...document.querySelectorAll('[data-report-title="Vital IQ"] .ar-vital-icon svg')]
+            .map(svg => svg.getAttribute("class")),
+          groupHeadings: document.querySelectorAll(".ar-clinician-table .ar-table-group").length,
+          partnerLogos: document.querySelectorAll('img[alt^="EIOMS"]').length,
+          handoutPages: document.querySelectorAll('[data-report-title="Your plan in plain words"]').length,
+          handoutHabits: document.querySelectorAll('[data-ar-columns] .ar-habit').length,
+          handoutSymptoms: [...document.querySelectorAll('[data-ar-columns] .ar-symptom p')].map(item => item.textContent),
+        }));
+      } finally { await page.close(); }
+    };
+    const [layout, screen] = await Promise.all([measure("print"), measure("screen")]);
+    expect(layout.titles.slice(0, 4)).toEqual(["Report cover", "At a Glance", "Vital IQ", "A. Assess"]);
+    expect(layout.vitalDetailRows).toBe(vitalDetails.length);
+    expect(layout.vitalGroups).toEqual([
+      ["Recorded measurements", "Heart & circulation", "NIQ scoring breakdown"],
+      ["Body & fitness", "Other scores", "Capture inputs"],
+    ]);
+    expect(layout.vitalScoreIcons).toEqual([
+      "lucide lucide-scan-face", "lucide lucide-heart-pulse", "lucide lucide-shield",
+    ]);
+    expect(layout.tableRowCounts.length).toBeGreaterThan(1);
+    expect(layout.tableRowCounts.reduce((a, b) => a + b, 0)).toBe(30);
+    expect(layout.groupHeadings).toBe(layout.tableRowCounts.length);
+    expect(layout.partnerLogos).toBe(1);
+    expect(layout.handoutPages).toBeGreaterThan(1);
+    expect(layout.handoutHabits).toBe(1);
+    expect(layout.handoutSymptoms).toEqual(careLines);
+    expect(layout.overflow).toEqual([]);
+    expect(screen).toEqual(layout);
+  } finally { await browser.close(); }
+}, 30_000);
+
+test("a dense twelve-rule reckoner fits two pages and retains every row", async () => {
+  const guidance = "Keep each complete instruction and any qualification supplied by the approved treatment guidance.";
+  const trigger = "Keep the complete escalation trigger and its action as written.";
+  const rows = [4, 4, 7, 4, 4, 4, 5, 4, 5, 4, 5, 2].map((count, index) => {
+    const classId = index < 6 ? "first-class" : index < 10 ? "second-class" : null;
+    return { ...longRows[index]!, classId, classLabel: classId ?? "All cytotoxic classes",
+      intervention: Array.from({ length: count }, () => `• ${guidance}`).join("\n"),
+      escalation: `• ${trigger}\nReport this to the oncologists team for appropriate treatment`,
+    };
+  });
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(await renderGeneratedReportHtml({ ...report,
+      clinicalFacts: [{ label: "Planned treatment", value: "Chemotherapy (Cytotoxic), Immunotherapy" }, { label: "Reported symptoms", value: "Dysphagia" }],
+      reportSections: { ...report.reportSections!, drugClassRows: rows },
+    }, brand));
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const reckoner = page.locator('[data-report-title="Clinician ready reckoner"]');
+    expect(await reckoner.count()).toBe(2);
+    expect(await reckoner.getByText("Food texture", { exact: true }).count()).toBe(2);
+    expect(await reckoner.locator("tbody tr:not(.ar-table-group) td:first-child").allTextContents()).toEqual(rows.map(row => row.effect));
+    expect(await reckoner.locator("tbody tr:not(.ar-table-group) td:nth-child(3)").allTextContents()).toEqual(rows.map(row => row.intervention));
+    expect(await reckoner.locator("tbody tr:not(.ar-table-group) td:nth-child(4)").allTextContents()).toEqual(rows.map(() => `• ${trigger}`));
+    expect(await reckoner.locator('tbody a[href="#ar-ref-1"]').count()).toBe(rows.length);
+  } finally { await browser.close(); }
+}, 30_000);
+
+test("the reviewed patient handout keeps practical notes and every urgent warning on one page", async () => {
+  const supplementHabit = "Follow the supplement plan in the Supplements section.";
+  const warnings = [
+    "If you have a fever, call the care team immediately.",
+    "If you cannot keep fluids down, contact the oncology team the same day.",
+    "Report the recorded warning at your next contact.",
+  ];
+  const handout = {
+    ...report,
+    reportSections: { version: 1 as const, drugClassRows: [], references: [] },
+    reportEditorial: { priorities: [], patientPlan: {
+      habits: [supplementHabit, ...Array.from({ length: 4 }, (_, index) => `Reviewed daily habit ${index + 1}.`)]
+        .map(text => ({ text, evidenceIds: ["example"] })),
+      symptoms: Array.from({ length: 6 }, (_, index) => ({ title: `Symptom ${index + 1}`, text: "Reviewed symptom advice.", evidenceIds: ["example"] })),
+    } },
+    narrative: { ...report.narrative, effectsAdvice: "Full clinical narrative for the care team.", redFlagsAdvice: warnings.join("\n") },
+  };
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(await renderGeneratedReportHtml(handout, brand));
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const pages = page.locator('[data-report-title="Your plan in plain words"]');
+    expect(await pages.count()).toBe(1);
+    const text = await pages.innerText();
+    expect(text).toContain("Five daily habits");
+    expect(await pages.locator(".ar-red-grid p").allTextContents()).toEqual(warnings);
+    expect(await pages.locator(".ar-habit svg > g > circle").first().getAttribute("fill")).toBe("#5b4a8a");
+    for (const value of ["Symptom 6", "My care team", "Write down daily", "Use this summary alongside the advice from your care team."])
+      expect(text).toContain(value);
+    expect(text).not.toContain("Full clinical narrative");
+  } finally { await browser.close(); }
+}, 30_000);
+
+test("approved food layout keeps the reviewed food advice and available nutrition targets together", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    narrative: { ...report.narrative, nutritionAdvice: "Reviewed meal guidance.", foodSafetyAdvice: "Reviewed food safety guidance." },
+  }, brand);
+  const act = html.slice(html.indexOf('data-report-title="C. Act"'), html.indexOf('data-report-title="Your plan in plain words"'));
+  expect(act).toContain("Planning your meals");
+  expect(act).toContain("Reviewed meal guidance.");
+  expect(act).toContain("Reviewed food safety guidance.");
+  expect(act).toContain("Daily nutrition targets");
+  expect(act).toContain("1,800–2,100");
+  expect(act).not.toContain("Protein target");
+}, 30_000);
+
+test("the food guide shows verified servings and a plate illustration without source labels", async () => {
+  const guide: ApprovedFoodGuide = {
+    allergyStatus: "unknown",
+    plateGroups: [
+      { id: "protein", label: "Protein foods", foods: ["Cooked pulse example, no salt", "Cooked bean example"] },
+      { id: "starch", label: "Starchy foods", foods: ["Cooked grain example"] },
+      { id: "vegetables", label: "Vegetables", foods: ["Cooked vegetable example"] },
+    ],
+    proteinLadder: [
+      { foodId: "pulse", label: "Cooked pulse example", servingGrams: 80, proteinGrams: 7.25, sourceId: "food-source" },
+      { foodId: "grain", label: "Cooked grain example", servingGrams: 90, servingLabel: "½ cup", proteinGrams: 2.25, sourceId: "food-source" },
+    ],
+    eatMore: [{ text: "Example approved food guidance.", sourceId: "food-source" }],
+    limit: [{ text: "Example recorded restriction.", sourceId: "restriction" }],
+    sources: [
+      { id: "food-source", title: "Fixture food composition reference", url: "https://example.com/food-source" },
+      { id: "restriction", title: "Fixture assessment restriction" },
+    ],
+  };
+  const editorial = { priorities: [], foodGuide: guide };
+  expect(approvedReportEditorialSchema.safeParse(editorial).success).toBe(true);
+  expect(approvedReportEditorialSchema.safeParse({
+    ...editorial, foodGuide: { ...guide, sources: [] },
+  }).success).toBe(false);
+  const actSection = (html: string) => html.slice(html.indexOf('data-report-title="C. Act"'), html.indexOf('data-report-title="Your plan in plain words"'));
+  const foodReport = {
+    ...report,
+    reportEditorial: editorial,
+    narrative: { ...report.narrative, nutritionAdvice: "Fixture legacy advice that does not check food restrictions." },
+  };
+  const act = actSection(await renderGeneratedReportHtml(foodReport, brand));
+  for (const text of ["Your plate at main meals", "Protein ladder", "80 g serving", "7.25 g", "½ cup (90 g)",
+    "ar-act-plate-dish", "ar-act-plate-surface", 'data-group-count="3"', "ar-act-plate-segment", "Follow portion guidance from your care team.",
+    "pulse example · bean example", "ar-act-protein-bar",
+    "Cooked pulse example, no salt · Cooked bean example",
+    "ar-act-protein-track", "Eat more of", "Limit or avoid", "Food allergy information is missing."]) {
+    expect(act).toContain(text);
+  }
+  for (const text of ["Food sources", "ar-act-food-source", "Fixture food composition reference",
+    "https://example.com/food-source", "Daily nutrition targets", "Sample day", "Fixture legacy advice", "ar-act-plate-callout"]) {
+    expect(act).not.toContain(text);
+  }
+  const unresolvedAct = actSection(await renderGeneratedReportHtml({
+    ...foodReport,
+    reportEditorial: { ...editorial, foodGuide: { ...guide, allergyStatus: "unresolved" } },
+  }, brand));
+  expect(unresolvedAct).toContain("Food choices need review.");
+  expect(unresolvedAct).not.toContain("Daily nutrition targets");
+  expect(unresolvedAct).not.toContain("Cooked pulse example");
+  expect(unresolvedAct).not.toContain("Fixture legacy advice");
+}, 30_000);
+
+test("the patient handout with a swallowing restriction omits dry-food advice", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportEditorial: {
+      priorities: [],
+      patientPlan: { habits: [], symptoms: [
+        { title: "Nausea", text: "Try dry foods in small amounts.", evidenceIds: ["example"] },
+        { title: "Swallowing", text: "Use the texture agreed with your care team.", evidenceIds: ["example"] },
+      ] },
+      foodGuide: {
+        allergyStatus: "unknown", plateGroups: [], proteinLadder: [], eatMore: [], limit: [],
+        careNotes: [{ text: "Confirm safe textures with your care team.", sourceId: "assessment_swallowing" }],
+        sources: [{ id: "assessment_swallowing", title: "Recorded swallowing difficulty" }],
+      },
+    },
+    narrative: { ...report.narrative, redFlagsAdvice: "Contact the treating team when symptoms worsen." },
+  }, brand);
+  const handout = html.slice(html.indexOf('data-report-title="Your plan in plain words"'), html.indexOf('data-report-title="D. Monitor"'));
+  expect(handout).not.toContain("Try dry foods in small amounts.");
+  expect(handout).toContain("Use the texture agreed with your care team.");
+  expect(handout).toContain("Contact the treating team when symptoms worsen.");
+}, 30_000);
+
+test("drug, cycle and supplement citations share one list while practice markers and saved supplement text are preserved", async () => {
+  const glim = "Cederholm T, et al. GLIM criteria for the diagnosis of malnutrition. Clin Nutr 2019;38:1–9.";
+  const samePublication = "Cederholm T, et al. GLIM criteria for the diagnosis of malnutrition: a consensus report from the global clinical nutrition community. Clin Nutr 2019;38:1–9.";
+  const reportSections = approvedReportSectionsSchema.parse({
+    version: 1,
+    drugClassRows: [{ ...longRows[0], referenceIds: ["drug:6", "drug:P"] }],
+    references: [
+      { id: "drug:13", text: "Unrelated drug reference." },
+      { id: "drug:6", text: glim },
+      { id: "cycle:6", text: samePublication },
+      { id: "drug:P", text: "Workbook instructions. [P] marks standard dietetic practice." },
+      { id: "cycle:P", text: "Standard dietetic practice, not graded by a guideline." },
+    ],
+    cycle: {
+      days: 21, overview: "", phases: [{ label: "Pre-cycle", startDay: 15, endDay: 21 }],
+      sections: [], referenceIds: ["cycle:6", "cycle:P"],
+    },
+    otherSupplements: {
+      entries: [
+        { id: "b12", nutrient: "Vitamin B12", reason: "Saved reason.", action: "Saved action.", referenceIds: ["source_13", "source_1"] },
+        { id: "calcium", nutrient: "Calcium", reason: " ", referenceIds: ["calcium_source"] },
+        { id: "vitd", nutrient: "Vitamin D", action: "Saved action only.", referenceIds: [] },
+      ],
+      references: [{ id: "source_13", number: "13", text: "Saved micronutrient reference." }, { id: "source_1", number: "1", text: glim },
+        { id: "calcium_source", number: "99", text: "Reference for a hidden row." }],
+    },
+  });
+  const html = await renderGeneratedReportHtml({ ...report, reportSections, productPlans: [] }, brand);
+  expect(html).toContain('data-report-title="Supplements"');
+  expect(html.match(/href="#ar-ref-2">2<\/a>/g)).toHaveLength(3);
+  expect(html.match(/href="#ar-practice-note">\[P\]<\/a>/g)).toHaveLength(2);
+  expect(html.match(/id="ar-ref-\d+"/g)).toHaveLength(3);
+  expect(html.match(/Cederholm T, et al\./g)).toHaveLength(1);
+  expect(html).toContain('href="#ar-ref-3">3</a>');
+  expect(html).toContain('id="ar-ref-3"><b>3.</b>Saved micronutrient reference.');
+  expect(html).toContain('id="ar-practice-note"');
+  expect(html).not.toContain("Workbook instructions.");
+  expect(html).not.toContain("Other supplements references");
+  expect(html).toContain('Vitamin B12</td><td class="ar-table-lines">Saved reason.</td><td class="ar-table-lines">Saved action.');
+  expect(html).toContain('Vitamin D</td><td class="ar-table-lines">—</td><td class="ar-table-lines">Saved action only.');
+  expect(html).not.toContain("Calcium</td>");
+  expect(html).not.toContain("Reference for a hidden row.");
+}, 30_000);
+
+test("approved supplement table displays matched catalog images before the patient handout", async () => {
+  const image = await sharp({ create: { width: 24, height: 32, channels: 4, background: "#138f94" } }).png().toBuffer();
+  const reportWithProducts: GeneratedReport = {
+    ...report,
+    reportSections: { version: 1, drugClassRows: [], references: [] },
+    productPlans: [{ id: "fixture-plan", stage: "pre_conditioning", duration: "You can start these supplements 15 days before your treatment.", durationAmount: 15, items: [
+      { productName: "Product with image", quantityPerDay: 1, unit: "sachet" },
+      { productName: "Product with damaged image", quantityPerDay: 2, unit: "sachet" },
+    ] }],
+    productCatalog: [
+      { id: "alias-match", name: "Catalog name", aliases: ["Product with image"], description: "", imageDataUrl: `data:image/png;base64,${image.toString("base64")}` },
+      { id: "damaged", name: "Product with damaged image", description: "", imageDataUrl: "data:image/png;base64,AAAA" },
+      { id: "not-selected", name: "Unselected product", description: "", imageDataUrl: `data:image/png;base64,${image.toString("base64")}` },
+    ],
+  };
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(await renderGeneratedReportHtml(reportWithProducts, brand));
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const contents = await page.evaluate(() => ({
+      titles: [...document.querySelectorAll(".ar-page")].map(sheet => sheet.getAttribute("aria-label")),
+      images: [...document.querySelectorAll<HTMLImageElement>(".ar-products-table img")].map(element => ({ alt: element.alt, width: element.naturalWidth })),
+      phase: document.querySelector(".ar-product-stage[aria-current=step] b")?.textContent,
+      schedule: document.querySelector(".ar-product-schedule")?.textContent,
+      products: document.querySelector(".ar-products-table")?.textContent,
+    }));
+    expect(contents.images).toEqual([{ alt: "Product with image", width: 24 }]);
+    expect(contents.phase).toBe("Before treatment");
+    expect(contents.schedule).toContain("When to start");
+    expect(contents.schedule).toContain("You can start these supplements 15 days before your treatment.");
+    expect(contents.products).not.toContain("15 days before");
+    expect(contents.products).toContain("Product with damaged image");
+    expect(contents.products).not.toContain("Unselected product");
+    const handout = contents.titles.indexOf("Your plan in plain words");
+    expect(contents.titles[handout - 1]).toBe("Supplements");
+    expect(contents.titles[handout + 1]).toBe("D. Monitor");
+  } finally { await browser.close(); }
+  const pdf = await renderGeneratedReportPdf(reportWithProducts, brand);
+  expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
+  const duringTreatment = reportWithProducts.productPlans![0]!;
+  const durationHtml = await renderGeneratedReportHtml({
+    ...reportWithProducts,
+    productPlans: [{ ...duringTreatment, stage: "during_treatment", duration: "At least 90 days during treatment" }],
+  }, brand);
+  expect(durationHtml).toContain("<b>Course duration</b><span>At least 90 days during treatment</span>");
+
+  const productPhaseMap = {
+    commonProducts: ["Product with image"],
+    phases: [
+      { stage: "pre_conditioning", products: ["Product with damaged image"], duration: "15 days before treatment" },
+      { stage: "during_treatment", products: ["Future phase product"], duration: "At least 90 days during treatment" },
+      { stage: "post_treatment", products: ["Recovery phase product"], duration: "365 days or more after treatment" },
+    ],
+  } as const;
+  const reportSections = approvedReportSectionsSchema.parse({ ...reportWithProducts.reportSections, productPhaseMap });
+  const reportWithPhaseMap = {
+    ...reportWithProducts, reportSections,
+    productCatalog: reportWithProducts.productCatalog!.map(entry => entry.id === "alias-match"
+      ? { ...entry, benefits: ["Approved product benefit."] } : entry),
+  };
+  const namedPhasesHtml = await renderGeneratedReportHtml(reportWithPhaseMap, brand);
+  const productTable = namedPhasesHtml.match(/<table[^>]*ar-products-table[^>]*>[\s\S]*?<\/table>/)?.[0];
+  expect(namedPhasesHtml).toContain("Future phase product");
+  expect(namedPhasesHtml).toContain("Recovery phase product");
+  expect(namedPhasesHtml).toContain("After treatment · Course duration: 365 days or more");
+  expect(namedPhasesHtml).toContain("At least 90 days during treatment");
+  expect(productTable).toContain("Approved product benefit.");
+  expect(productTable).toContain("2 sachets");
+  expect(productTable).not.toContain("Future phase product");
+  expect(productTable).not.toContain("Recovery phase product");
+}, 30_000);

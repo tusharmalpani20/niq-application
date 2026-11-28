@@ -8,4 +8,5 @@ coverage/
 *.log
 *.tsbuildinfo
 apps/api/assets/report-print.css
+apps/api/assets/approved-report-images/
 .DS_Store

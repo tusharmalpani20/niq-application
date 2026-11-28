@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { GeneratedReportPreview } from "../../../web/src/features/assessments/GeneratedReportPreview";
+import { paginateApprovedReport, waitForApprovedReportMedia } from "../../../web/src/features/assessments/approved-report-pagination";
 import { accessibleBrandInk } from "../../../web/src/lib/colour-contrast";
 
 export type ReportPdfBrand = {
@@ -27,14 +28,9 @@ function assetPath(name: string): string {
   return path;
 }
 
-async function pngDataUrl(name: string): Promise<string> {
+async function assetDataUrl(name: string, mediaType: string): Promise<string> {
   const bytes = await Bun.file(assetPath(name)).arrayBuffer();
-  return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-}
-
-async function webpDataUrl(name: string): Promise<string> {
-  const bytes = await Bun.file(assetPath(name)).arrayBuffer();
-  return `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`;
+  return `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
 }
 
 async function logoDataUrl(logo: ReportPdfBrand["logo"]): Promise<string | null> {
@@ -50,12 +46,16 @@ async function logoDataUrl(logo: ReportPdfBrand["logo"]): Promise<string | null>
 }
 
 export async function renderGeneratedReportHtml(report: GeneratedReport, brand: ReportPdfBrand): Promise<string> {
-  const [css, applicationLogo, partnerLogo, coverPhoto, customLogo] = await Promise.all([
+  const approved = report.reportSections?.version === 1;
+  const imagePaths = [
+    ["nutra-iq-logo.png", "image/png"],
+    ["eioms-logo.png", "image/png"],
+    approved ? ["approved-report-images/dna.svg", "image/svg+xml"] : ["report-cover-food.webp", "image/webp"],
+  ] as const;
+  const [css, imageData, customLogo] = await Promise.all([
     Bun.file(assetPath("report-print.css")).text(),
-    pngDataUrl("nutra-iq-logo.png"),
-    pngDataUrl("eioms-logo.png"),
-    webpDataUrl("report-cover-food.webp"),
-    logoDataUrl(brand.logo),
+    Promise.all(imagePaths.map(async ([path, mimeType]) => [path, await assetDataUrl(path, mimeType)] as const)),
+    approved ? Promise.resolve(null) : logoDataUrl(brand.logo),
   ]);
   if (!safeColor.test(brand.primaryColor) || brand.secondaryColor && !safeColor.test(brand.secondaryColor)) {
     throw new Error("Invalid report branding color");
@@ -67,12 +67,11 @@ export async function renderGeneratedReportHtml(report: GeneratedReport, brand: 
     logoUrl: customLogo,
   };
   // The app's report component is the single layout used by both preview and PDF.
-  const markup = renderToStaticMarkup(createElement(GeneratedReportPreview, { report, branding }))
-    .replaceAll('"/nutra-iq-logo.png"', `"${applicationLogo}"`)
-    .replaceAll('"/eioms-logo.png"', `"${partnerLogo}"`)
-    .replaceAll('"/report-cover-food.webp"', `"${coverPhoto}"`);
+  let markup = renderToStaticMarkup(createElement(GeneratedReportPreview, { report, branding }));
+  for (const [path, dataUrl] of imageData) markup = markup.replaceAll(`="/${path}"`, `="${dataUrl}"`);
   const ink = accessibleBrandInk(brand.primaryColor, ["#f6f8fb", "#eef2f6", "#ffffff"]);
-  return `<!doctype html><html lang="en" style="--brand-primary:${brand.primaryColor};--brand-secondary:${branding.secondaryColor};--brand-ink:${ink}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nutritional Assessment Protocol Report</title><style>${css}</style></head><body class="cr-print-document">${markup}</body></html>`;
+  const title = approved ? "NIQ Proactive Nutrition &amp; Toxicity Report" : "Nutritional Assessment Protocol Report";
+  return `<!doctype html><html lang="en" style="--brand-primary:${brand.primaryColor};--brand-secondary:${branding.secondaryColor};--brand-ink:${ink}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${css}</style></head><body class="cr-print-document">${markup}</body></html>`;
 }
 
 /** Render the same HTML report used in the browser to a paginated, selectable-text PDF. */
@@ -86,12 +85,15 @@ export async function renderGeneratedReportPdf(report: GeneratedReport, brand: R
     const page = await browser.newPage({ viewport: { width: 794, height: 1123 }, deviceScaleFactor: 1 });
     await page.route("**/*", route => route.abort());
     await page.setContent(await renderGeneratedReportHtml(report, brand), { waitUntil: "load" });
-    await page.evaluate(async () => {
+    const approved = report.reportSections?.version === 1;
+    await page.emulateMedia({ media: "print" });
+    if (approved) await page.evaluate(waitForApprovedReportMedia, undefined);
+    else await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all(Array.from(document.images, image => image.decode()));
     });
-    await page.emulateMedia({ media: "print" });
-    await page.evaluate(paginateReportSheets);
+    if (approved) await page.evaluate(paginateApprovedReport, undefined);
+    else await page.evaluate(paginateReportSheets);
     // Chromium numbers physical pages, including continuations. Section counts
     // must not serve as page numbers when a report flows across page boundaries.
     const bytes = await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true,

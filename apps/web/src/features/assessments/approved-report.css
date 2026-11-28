@@ -1,0 +1,360 @@
+@font-face { font-family: "NIQ Fira Sans"; src: url("./approved-report-fonts/fira-sans-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "NIQ Fira Sans"; src: url("./approved-report-fonts/fira-sans-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "NIQ Fira Sans"; src: url("./approved-report-fonts/fira-sans-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "NIQ Fira Sans"; src: url("./approved-report-fonts/fira-sans-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "NIQ Fira Sans"; src: url("./approved-report-fonts/fira-sans-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "NIQ Crimson Text"; src: url("./approved-report-fonts/crimson-text-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "NIQ Inter"; src: url("./approved-report-fonts/inter-400.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* The approved NIQ HTML's typography, page geometry and component styles. */
+.niq-approved-report {
+  --navy: #0f2a33;
+  --teal: #155d61;
+  --teal2: #1f7f82;
+  --tealL: #e3f1f1;
+  --tealXL: #f2f8f8;
+  --slate: #46606a;
+  --ink: #1e3a44;
+  --rule: #d9e4e6;
+  --ar-sans: "NIQ Fira Sans", sans-serif;
+  --ar-serif: "NIQ Crimson Text", Georgia, serif;
+  box-sizing: border-box;
+  width: min(100%, 210mm);
+  margin: 0 auto;
+  font: 400 8.4pt/12.4pt var(--ar-sans);
+  color: var(--ink);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.niq-approved-report *, .niq-approved-report *::before, .niq-approved-report *::after { box-sizing: border-box; }
+.niq-approved-report .ar-page {
+  position: relative;
+  width: 100%;
+  min-height: 296.8mm;
+  margin: 0 auto 28px;
+  padding: 44pt 40pt 56pt;
+  background: #fff;
+  box-shadow: 0 6px 30px rgba(15, 42, 51, .18);
+  overflow: hidden;
+}
+.niq-approved-report .ar-page:last-child { margin-bottom: 0; }
+.niq-approved-report .ar-fridge { background: #f6fafa; }
+.niq-approved-report .ar-page-body { min-width: 0; }
+.niq-approved-report p { margin: 0; }
+.niq-approved-report b, .niq-approved-report strong { font-weight: 700; }
+.niq-approved-report .ar-h1 { font: 400 25pt/28.5pt var(--ar-serif); color: var(--navy); margin: 0 0 8pt; }
+.niq-approved-report .ar-h2 { font: 600 11.2pt/14pt var(--ar-sans); color: var(--teal); margin: 14pt 0 7pt; }
+.niq-approved-report .ar-lead { font-size: 9pt; line-height: 13.6pt; }
+.niq-approved-report .ar-small { font-size: 7.1pt; line-height: 10pt; color: var(--slate); }
+.niq-approved-report .ar-value { font-weight: 600; color: var(--navy); }
+.niq-approved-report .ic { display: inline-flex; flex: none; align-items: center; vertical-align: middle; }
+.niq-approved-report .ar-foot {
+  position: absolute;
+  left: 40pt;
+  right: 40pt;
+  bottom: 18pt;
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  border-top: .6pt solid var(--rule);
+  padding-top: 7pt;
+  font-size: 6.8pt;
+  color: var(--slate);
+}
+.niq-approved-report .ar-foot-number { display: inline-flex; align-items: center; gap: 5pt; font-size: 8pt; font-weight: 600; color: var(--navy); }
+.niq-approved-report .ar-foot-number::before { content: ""; width: 5.2pt; height: 5.2pt; border-radius: 50%; background: var(--teal2); }
+.niq-approved-report .ar-cover {
+  container-type: inline-size;
+  min-height: 0;
+  aspect-ratio: 794 / 1123;
+  padding: 0;
+  /* Use the approved mint composited over white so PDF viewers need no blend mask. */
+  background: radial-gradient(circle at 75.57% 57%, #dcf1f0 0, #fff 65.49%), #fff;
+  font-family: "NIQ Inter", sans-serif;
+}
+.niq-approved-report .ar-cover-marks { position: absolute; left: 3.78%; top: 8.19%; width: 70.02%; display: flex; align-items: center; gap: 5.395%; }
+.niq-approved-report .ar-cover-marks img { display: block; }
+.niq-approved-report .ar-cover-primary-logo { width: 36.51%; }
+.niq-approved-report .ar-cover-partner { width: 52.34%; text-align: center; }
+.niq-approved-report .ar-cover-partner img { width: 100%; }
+.niq-approved-report .ar-cover-partner span { display: block; margin-top: .45cqi; color: var(--navy); font-size: 2.15cqi; line-height: 1.25; font-weight: 700; }
+.niq-approved-report .ar-cover-mark-divider { width: .36%; height: 11.33cqi; background: rgba(21,93,97,.35); }
+.niq-approved-report .ar-cover-title { position: absolute; top: 28.67%; left: 7.05%; width: 85.64%; z-index: 1; }
+.niq-approved-report .ar-cover-title h1 { margin: 0; font: 400 8.816cqi/1.02 var(--ar-serif); letter-spacing: -.063cqi; color: var(--navy); }
+.niq-approved-report .ar-cover-title h1 span { color: var(--teal2); }
+.niq-approved-report .ar-cover-title p { margin: 2.267cqi 0 0; font-size: 2.14cqi; line-height: 1.5; color: var(--teal); max-width: 65.49cqi; font-weight: 500; }
+.niq-approved-report .ar-cover-dna { position: absolute; inset: 41.85% 0 auto; display: block; width: 100%; }
+.niq-approved-report .ar-cover-details { position: absolute; left: 7.05%; bottom: 4.63%; max-width: 86%; font-size: 1.637cqi; line-height: 1.6; color: var(--slate); }
+.niq-approved-report .ar-cover-details strong { color: var(--navy); font-weight: 600; }
+.niq-approved-report .ar-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15pt; align-items: start; }
+.niq-approved-report .ar-glance-main { grid-template-columns: minmax(0, 262fr) minmax(0, 240fr); gap: 13pt; }
+.niq-approved-report .ar-chart { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--ar-sans); }
+.niq-approved-report .ar-patient-name { font: 800 19pt/23pt var(--ar-sans); color: var(--navy); margin-bottom: 3pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-patient-label { font-size: 9.4pt; color: var(--slate); margin-bottom: 14pt; }
+.niq-approved-report .ar-fact { display: flex; gap: 8pt; margin-bottom: 11pt; }
+.niq-approved-report .ar-fact-label { display: block; font: 400 6.9pt/9pt var(--ar-sans); color: var(--slate); }
+.niq-approved-report .ar-fact-value { display: block; font: 400 8.4pt/11.4pt var(--ar-sans); }
+.niq-approved-report .ar-tiles { display: flex; gap: 9pt; margin: 0; }
+.niq-approved-report .ar-tile { flex: 1; min-width: 0; min-height: 84pt; border-radius: 9pt; background: var(--tealXL); padding: 7.5pt 9pt 8pt 7.5pt; display: flex; flex-direction: column; justify-content: space-between; gap: 4pt; }
+.niq-approved-report .ar-glance-tiles { margin-top: 12pt; }
+.niq-approved-report .ar-glance-tiles .ar-tile { min-height: 88pt; }
+.niq-approved-report .ar-tile-top { display: flex; gap: 5pt; align-items: center; }
+.niq-approved-report .ar-tile-label { font: 500 7.2pt/8.4pt var(--ar-sans); color: var(--slate); }
+.niq-approved-report .ar-tile-value { font: 800 20pt/1 var(--ar-sans); color: var(--navy); padding-left: 3.5pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-glance-tiles .ar-tile-value { font-size: 23pt; letter-spacing: -.6pt; white-space: nowrap; }
+.niq-approved-report .ar-glance-tiles .ar-tile-value-range { font-size: 21pt; }
+.niq-approved-report .ar-tile-value-wide { font-size: 18pt; }
+.niq-approved-report .ar-glance-tiles .ar-tile-value-wide { font-size: 19pt; }
+.niq-approved-report .ar-tile-note { font: 600 7.1pt/8.6pt var(--ar-sans); color: var(--slate); padding-left: 3.5pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-negative { color: #b8433b; }
+.niq-approved-report .ar-amber { color: #8a5a0c; }
+.niq-approved-report .ar-positive { color: #2f8a57; }
+.niq-approved-report .ar-glance-bottom { margin-top: 8pt; }
+.niq-approved-report .ar-glance-bottom .ar-small + .ar-small { margin-top: 3pt; }
+.niq-approved-report .ar-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.6pt; line-height: 10.6pt; }
+.niq-approved-report .ar-table th { text-align: left; font-weight: 600; font-size: 7.2pt; line-height: 9pt; color: var(--slate); padding: 3pt 5pt 5pt; border-bottom: 1.2pt solid var(--navy); }
+.niq-approved-report .ar-table td { padding: var(--ar-row-pad, 5.5pt) 5pt; vertical-align: var(--ar-cell-align, top); border-bottom: .5pt solid var(--rule); overflow-wrap: anywhere; }
+.niq-approved-report .ar-table td p { font-size: 7.4pt; }
+.niq-approved-report .ar-first-col td:first-child, .niq-approved-report .ar-first-col th:first-child { padding-left: 0; }
+.niq-approved-report .ar-priority-table { --ar-row-pad: 6pt; --ar-cell-align: middle; }
+.niq-approved-report .ar-priority-table td:first-child { width: 32pt; }
+.niq-approved-report .ar-table .ar-table-group td { padding: 9pt 0 4pt; border-bottom: 0; }
+.niq-approved-report .ar-group { display: flex; align-items: center; gap: 6pt; min-height: 22pt; border-radius: 6pt; padding: 2pt 5.5pt; font-weight: 700; font-size: 8.4pt; }
+.niq-approved-report .ar-chip { display: inline-flex; align-items: center; gap: 3pt; border-radius: 7pt; padding: 2.4pt 6pt; font-weight: 600; font-size: 6.9pt; line-height: 9pt; min-height: 13.5pt; background: var(--tealL); color: var(--teal); }
+.niq-approved-report .ar-chip-violet { color: #5b4a8a; background: #ece8f5; }
+.niq-approved-report .ar-chip-green { color: #2f8a57; background: #e5f3ea; }
+.niq-approved-report .ar-assessment-gap { background: #f2eef8; border-left: 3pt solid #5b4a8a; padding: 7pt 9pt; }
+.niq-approved-report .ar-assessment-table { --ar-row-pad: 4.5pt; }
+.niq-approved-report .ar-assessment-table th:nth-child(2) { width: 39%; }
+.niq-approved-report .ar-assessment-note { margin-top: 5pt; }
+.niq-approved-report .ar-owner p { margin: 2pt 0 3.5pt; font-size: 7.4pt; line-height: 10pt; }
+.niq-approved-report .ar-table-lines { white-space: pre-line; }
+.niq-approved-report .ar-reckoner-title { font-size: 22pt; line-height: 25pt; }
+.niq-approved-report .ar-reckoner-table-wrap { margin-top: 5pt; }
+.niq-approved-report .ar-clinician-table { --ar-row-pad: 3pt; line-height: 9.5pt; }
+.niq-approved-report .ar-clinician-table th, .niq-approved-report .ar-clinician-table td { padding-inline: 3.5pt; }
+.niq-approved-report .ar-clinician-table :is(th, td):nth-child(2) { padding-inline: 2pt; }
+.niq-approved-report .ar-clinician-table .ar-reckoner-reporting-note td { color: var(--slate); background: var(--tealXL); padding: 5pt; border: 0; }
+.niq-approved-report .ar-clinician-table .ar-reckoner-reporting-note + tr th { padding-top: 6pt; }
+.niq-approved-report .ar-clinician-table .ar-table-group td { padding: 4pt 0 2pt; }
+.niq-approved-report .ar-reckoner-coverage { margin: 5pt 0; }
+.niq-approved-report .ar-risk-dots { width: 30pt; max-width: 100%; }
+.niq-approved-report .ar-cell-detail { display: block; margin-top: 4pt; color: var(--slate); font-size: 7pt; line-height: 9pt; }
+.niq-approved-report .ar-cite { color: var(--teal); font-weight: 600; }
+.niq-approved-report .ar-section-banner { margin-bottom: 10pt; }
+.niq-approved-report .ar-flow-block { margin-top: 12pt; }
+.niq-approved-report .ar-callout { display: flex; gap: 6pt; padding: 10pt 12pt 8pt 10pt; background: var(--tealL); border-left: 3.5pt solid var(--teal); }
+.niq-approved-report .ar-callout-title { font: 700 9.2pt/12pt var(--ar-sans); color: var(--teal); margin-bottom: 3pt; }
+.niq-approved-report .ar-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14pt; }
+.niq-approved-report .ar-card-grid > .ar-panel:only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-card-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12pt; }
+.niq-approved-report .ar-card-head { display: flex; align-items: center; gap: 6pt; min-height: 30pt; padding: 5pt 7.5pt; border-radius: 8pt 8pt 0 0; color: #fff; background: var(--teal2); font-weight: 700; font-size: 8.6pt; }
+.niq-approved-report .ar-card ul { margin: 0; list-style: none; padding: 10pt 10pt 6pt 11pt; font-size: 7.9pt; line-height: 11.2pt; background: var(--tealXL); }
+.niq-approved-report .ar-card li { position: relative; padding-left: 9pt; margin-bottom: 3.4pt; }
+.niq-approved-report .ar-card li::before { content: "•"; position: absolute; left: 0; }
+.niq-approved-report .ar-panel-food .ar-card-head { background: #2f8a57; }
+.niq-approved-report .ar-panel-food ul { background: #f3faf5; }
+.niq-approved-report .ar-panel-caution .ar-card-head { background: #b8433b; }
+.niq-approved-report .ar-panel-caution ul { background: #fcf3f2; }
+.niq-approved-report .ar-paragraphs p + p { margin-top: 5pt; }
+.niq-approved-report .ar-handout-columns .ar-h2 { margin-top: 0; }
+.niq-approved-report p.ar-handout-note { margin-top: 16pt; }
+.niq-approved-report .ar-habit { display: flex; align-items: flex-start; gap: 10pt; padding: 6pt 0; border-bottom: .5pt solid var(--rule); }
+.niq-approved-report .ar-habit:last-child { border: 0; }
+.niq-approved-report .ar-habit p { font-size: 8.8pt; line-height: 12.6pt; }
+.niq-approved-report .ar-symptom { display: flex; align-items: flex-start; gap: 8pt; padding: 5pt 0; border-bottom: .5pt solid var(--rule); }
+.niq-approved-report .ar-symptom:last-child { border: 0; }
+.niq-approved-report .ar-symptom p { font-size: 7.7pt; line-height: 10.6pt; }
+.niq-approved-report .ar-red-box { background: #f8e5e3; border-left: 4pt solid #b8433b; border-radius: 2pt 0 0 2pt; padding: 12pt 12pt 8pt 14pt; }
+.niq-approved-report .ar-red-title { font: 700 10pt/13pt var(--ar-sans); color: #b8433b; margin-bottom: 6pt; }
+.niq-approved-report .ar-red-grid { columns: 2; column-gap: 12pt; }
+.niq-approved-report .ar-red-grid .ar-symptom { break-inside: avoid; border: 0; padding: 4.5pt 0; }
+.niq-approved-report .ar-red-grid .ic svg { width: 19pt; height: 19pt; }
+.niq-approved-report .ar-red-grid .ic svg > g > circle { fill: #b8433b; }
+.niq-approved-report .ar-red-grid .ic svg [stroke="#b8433b"] { stroke: #fff; }
+.niq-approved-report .ar-red-grid .ic svg > g > g [fill="#b8433b"] { fill: #fff; }
+.niq-approved-report .ar-phase-chart { margin-top: 6pt; }
+.niq-approved-report .ar-cycle-note { margin-top: 10pt; }
+.niq-approved-report .ar-lead + .ar-cycle-note,
+.niq-approved-report .ar-cycle-details + .ar-cycle-note,
+.niq-approved-report .ar-cycle-phase-cards + .ar-cycle-note { margin-top: 5pt; }
+.niq-approved-report .ar-cycle-phase-cards { margin-top: 7pt; gap: 8pt; }
+.niq-approved-report .ar-cycle-details { margin-top: 9pt; gap: 10pt; }
+.niq-approved-report .ar-cycle-details .ar-cycle-section:only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-cycle-section .ar-h2 { margin: 0 0 3pt; }
+.niq-approved-report .ar-cycle-section .ar-cycle-note { margin-top: 0; margin-bottom: 3pt; }
+.niq-approved-report .ar-cycle-section .ar-table { --ar-row-pad: 2.5pt; }
+.niq-approved-report .ar-cycle-section .ar-table th { padding-bottom: 3pt; }
+.niq-approved-report .ar-phase-card .ar-card-head { min-height: 25pt; padding: 2pt 6pt; }
+.niq-approved-report .ar-phase-card ul { padding: 5pt 6pt; line-height: 10.5pt; }
+.niq-approved-report .ar-phase-card li { padding-left: 7pt; margin-bottom: 2.5pt; }
+.niq-approved-report .ar-phase-card li:last-child { margin-bottom: 0; }
+.niq-approved-report .ar-phase-actions .ar-cite { font-size: 6.5pt; vertical-align: super; }
+.niq-approved-report .ar-anticipate-effect { display: flex; gap: 6pt; align-items: center; justify-content: space-between; }
+.niq-approved-report .ar-anticipate-effect .ar-risk-dots { flex: none; }
+.niq-approved-report .ar-phase-card[data-phase="Hot zone"] .ar-card-head { background: #b8433b; }
+.niq-approved-report .ar-phase-card[data-phase="Hot zone"] ul { background: #fcf3f2; }
+.niq-approved-report .ar-phase-card[data-phase="Nadir"] .ar-card-head { background: #5b4a8a; }
+.niq-approved-report .ar-phase-card[data-phase="Nadir"] ul { background: #f6f3fa; }
+.niq-approved-report .ar-phase-card[data-phase="Recovery"] .ar-card-head { background: #2f8a57; }
+.niq-approved-report .ar-reference-list { columns: 2; column-gap: 18pt; }
+.niq-approved-report .ar-reference { break-inside: avoid; font-size: 6.8pt; line-height: 9.2pt; padding-left: 14pt; text-indent: -14pt; margin-bottom: 3.2pt; }
+.niq-approved-report .ar-reference b { color: var(--teal); margin-right: 5pt; }
+.niq-approved-report .ar-reference a { color: inherit; text-decoration: underline; text-underline-offset: 1pt; }
+.niq-approved-report .ar-practice-note { margin-top: 8pt; }
+.niq-approved-report .ar-disclaimer { background: var(--tealXL); border-left: 3.5pt solid var(--navy); padding: 14pt 16pt 10pt 18pt; }
+.niq-approved-report .ar-disclaimer p { font-size: 7.4pt; line-height: 10.6pt; margin-bottom: 4.2pt; }
+.niq-approved-report .ar-disclaimer-head { display: flex; align-items: center; gap: 6pt; font-size: 9.6pt; color: var(--navy); margin-bottom: 8pt; }
+.niq-approved-report .ar-vital-note { margin: 8pt 0 0; }
+.niq-approved-report .ar-vital-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16pt; margin-top: 15pt; }
+.niq-approved-report .ar-vital-column { display: grid; gap: 13pt; min-width: 0; }
+.niq-approved-report .ar-vital-column:only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-vital-group { min-width: 0; break-inside: avoid; }
+.niq-approved-report .ar-vital-group .ar-h2 { display: flex; align-items: center; gap: 5pt; margin-top: 0; }
+.niq-approved-report .ar-vital-group .ar-table { --ar-row-pad: 3.5pt; }
+.niq-approved-report .ar-vital-group .ar-table th:first-child { width: 56%; }
+.niq-approved-report .ar-vital-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 19pt; height: 19pt; border-radius: 50%; background: var(--teal); color: white; }
+.niq-approved-report .ar-act-plan > :only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-act-plan .ar-h2 { margin-top: 0; }
+.niq-approved-report .ar-act-meals { padding: 10pt 12pt; border-radius: 7pt; background: var(--tealXL); }
+.niq-approved-report .ar-act-meals .ar-h2 { display: flex; align-items: center; gap: 6pt; }
+.niq-approved-report .ar-act-meals ul { padding-inline-start: 14pt; margin: 5pt 0 0; }
+.niq-approved-report .ar-act-meals li { margin: 4pt 0; padding-inline-start: 2pt; }
+.niq-approved-report .ar-act-targets .ar-tile { min-height: 71pt; }
+.niq-approved-report .ar-act-food-notice { padding: 7pt 9pt; border-left: 3pt solid #8a5a0c; border-radius: 3pt; background: #faf3e6; }
+.niq-approved-report .ar-act-food-notes { list-style: disc; padding: 0 0 0 14pt; margin-bottom: 0; }
+.niq-approved-report .ar-act-food-notes li { padding-left: 2pt; margin: 3pt 0; }
+.niq-approved-report .ar-act-food-overview > :only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-act-food-overview .ar-h2 { margin-top: 0; }
+.niq-approved-report .ar-act-plate ul,
+.niq-approved-report .ar-act-protein ul { list-style: none; padding: 0; margin: 5pt 0 0; }
+.niq-approved-report .ar-act-plate-visual { display: flex; align-items: flex-start; justify-content: center; gap: 5pt; margin: 7pt 0; }
+.niq-approved-report .ar-act-plate-dish { position: relative; width: 165pt; max-width: 100%; min-width: 0; aspect-ratio: 1; border: 6pt solid #e9f1f1; border-radius: 50%; background: #fff; }
+.niq-approved-report .ar-act-plate-surface { position: absolute; inset: 2pt; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5pt; border-radius: 50%; overflow: hidden; }
+.niq-approved-report .ar-act-plate-surface[data-group-count="3"] { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.niq-approved-report .ar-act-plate-surface[data-group-count="3"] [data-plate-group="vegetables"] { grid-area: 1 / 1; }
+.niq-approved-report .ar-act-plate-surface[data-group-count="3"] [data-plate-group="starch"] { grid-area: 2 / 1; }
+.niq-approved-report .ar-act-plate-surface[data-group-count="3"] [data-plate-group="protein"] { grid-area: 1 / 2 / span 2; }
+.niq-approved-report .ar-act-plate-surface > :only-child { grid-column: 1 / -1; }
+.niq-approved-report .ar-act-plate-segment { display: grid; place-items: center; min-width: 0; padding: 0 4pt; text-align: center; font-size: 8.4pt; line-height: 10.2pt; background: var(--teal2); color: #fff; }
+.niq-approved-report .ar-act-plate-segment > div { max-width: 55pt; }
+.niq-approved-report .ar-act-plate-segment[data-plate-group="protein"] b { font-size: 11pt; line-height: 13pt; }
+.niq-approved-report .ar-act-plate-segment span { display: block; margin-top: 3pt; font-size: 7pt; line-height: 8.4pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-act-plate-segment[data-plate-group="starch"] { background: #e6ac4c; color: var(--navy); }
+.niq-approved-report .ar-act-plate-segment[data-plate-group="vegetables"] { background: #60af8a; color: var(--navy); }
+.niq-approved-report .ar-act-plate-callout { display: grid; place-content: center; flex: 0 0 51pt; aspect-ratio: 1; margin-top: 12pt; padding: 4pt; border: 1.6pt solid var(--teal2); border-radius: 50%; text-align: center; font-size: 7.9pt; line-height: 10pt; color: var(--teal); }
+.niq-approved-report .ar-act-plate-callout span { font-size: 6.7pt; color: var(--slate); }
+.niq-approved-report .ar-act-plate-examples li { display: grid; grid-template-columns: 60pt minmax(0, 1fr); gap: 5pt; padding: 3pt 0; min-width: 0; border-bottom: .5pt solid var(--rule); font-size: 7.6pt; line-height: 10.2pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-act-plate-examples li p { color: var(--slate); }
+.niq-approved-report .ar-act-protein .ar-h2 span { font-size: 9pt; }
+.niq-approved-report .ar-act-protein li { display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); align-items: center; gap: 7pt; min-height: 21pt; margin-bottom: 2pt; font-size: 7.8pt; line-height: 10pt; }
+.niq-approved-report .ar-act-protein li > span { min-width: 0; overflow-wrap: anywhere; }
+.niq-approved-report .ar-act-protein-serving { display: inline-block; }
+.niq-approved-report .ar-act-protein-track { height: 9pt; margin-right: 28pt; border-radius: 3pt; background: var(--tealL); }
+.niq-approved-report .ar-act-protein-bar { position: relative; height: 100%; background: var(--teal2); border-radius: 3pt; }
+.niq-approved-report .ar-act-protein-bar strong { position: absolute; top: 50%; left: calc(100% + 4pt); transform: translateY(-50%); white-space: nowrap; color: var(--navy); }
+.niq-approved-report .ar-product-phase { margin: 8pt 0 14pt; }
+.niq-approved-report .ar-product-base { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4pt; margin: 0 0 6pt; padding: 5pt 8pt; border-radius: 999px; background: var(--tealL); color: var(--teal); font-size: 8pt; line-height: 11pt; }
+.niq-approved-report .ar-product-base span::before { content: "·"; padding-right: 4pt; }
+.niq-approved-report .ar-product-stages { display: flex; align-items: flex-start; gap: 6pt; list-style: none; margin: 0; padding: 0; }
+.niq-approved-report .ar-product-stage { --phase-ink: var(--teal2); flex: 1; min-width: 0; text-align: center; }
+.niq-approved-report .ar-product-stage-during_treatment { --phase-ink: var(--teal); flex-grow: 1.45; }
+.niq-approved-report .ar-product-stage-post_treatment { --phase-ink: #5b4a8a; }
+.niq-approved-report .ar-product-stage > b { display: grid; place-items: center; min-height: 27pt; padding: 4pt 6pt; border-radius: 6pt; background: var(--phase-ink); color: #fff; font-size: 8.2pt; line-height: 11pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-product-stage .ar-product-stage-caption { margin: 3pt 4pt 0; color: var(--slate); font-size: 7pt; line-height: 9pt; }
+.niq-approved-report .ar-product-current { display: flex; align-items: center; gap: 5pt; margin: 5pt 3pt 0; color: #a63932; font-weight: 700; text-align: left; font-size: 7pt; line-height: 9pt; }
+.niq-approved-report .ar-product-current::before { content: ""; width: 0; height: 0; flex: none; border-right: 4pt solid transparent; border-left: 4pt solid transparent; border-bottom: 6pt solid currentColor; }
+.niq-approved-report .ar-product-schedule { display: flex; flex-wrap: wrap; column-gap: 9pt; margin: 0 0 12pt; padding: 7pt 9pt; border-radius: 5pt; background: var(--tealXL); }
+.niq-approved-report .ar-product-schedule b { color: var(--teal); }
+.niq-approved-report .ar-products-table { --ar-cell-align: middle; --ar-row-pad: 5pt; }
+.niq-approved-report .ar-products-table td p + p { margin-top: 3pt; }
+.niq-approved-report .ar-product-name { display: flex; align-items: center; gap: 5pt; }
+.niq-approved-report .ar-product-name span { min-width: 0; }
+.niq-approved-report .ar-product-image { width: 34pt; height: 24pt; max-width: 100%; object-fit: contain; flex: none; }
+.niq-approved-report .ar-product-texture { margin: 5pt 0 0; }
+.niq-approved-report .ar-supplement-context { margin: 0 0 4pt; }
+.niq-approved-report .ar-supplement-table { --ar-row-pad: 4pt; }
+.niq-approved-report .ar-practical-notes section { display: flex; align-items: flex-start; gap: 8pt; }
+.niq-approved-report .ar-practical-notes section div { min-width: 0; flex: 1; }
+.niq-approved-report .ar-practical-notes .ar-h2 { margin: 0 0 5pt; }
+.niq-approved-report .ar-write-in { display: flex; gap: 6pt; align-items: baseline; margin: 3pt 0; }
+.niq-approved-report .ar-write-in span:last-child { flex: 1; border-bottom: .5pt solid var(--rule); }
+.niq-approved-report .ar-monitor-pathway { --ar-last-step: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7pt; padding: 0; margin: 9pt 0 7pt; list-style: none; }
+.niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-oral) { --ar-last-step: 2; }
+.niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-enteral) { --ar-last-step: 3; }
+.niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-parenteral) { --ar-last-step: 4; }
+.niq-approved-report .ar-monitor-step { display: flex; flex-direction: column; min-width: 0; min-height: 46pt; margin-top: calc((var(--ar-last-step) - var(--ar-step-number)) * 15pt); border-radius: 8pt 8pt 0 0; padding: 7pt 8pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-monitor-step-counselling { --ar-step-number: 1; background: #e5f3ea; color: #26764b; }
+.niq-approved-report .ar-monitor-step-oral { --ar-step-number: 2; background: var(--tealL); color: var(--teal); }
+.niq-approved-report .ar-monitor-step-enteral { --ar-step-number: 3; background: #fbf1de; color: #8a5a0c; }
+.niq-approved-report .ar-monitor-step-parenteral { --ar-step-number: 4; background: #f8e5e3; color: #a63932; }
+.niq-approved-report .ar-monitor-step-title { display: flex; align-items: center; gap: 4pt; font-size: 8pt; line-height: 10.5pt; }
+.niq-approved-report .ar-monitor-step svg { width: 16pt; height: 16pt; flex: none; }
+.niq-approved-report .ar-monitor-step-enteral .ic svg > g > circle { fill: currentColor; }
+.niq-approved-report .ar-monitor-step p { margin: 4pt 0 0; font-size: 7.2pt; line-height: 9.5pt; color: var(--ink); }
+.niq-approved-report .ar-monitor-step .ar-monitor-trigger { margin-top: auto; padding-top: 4pt; color: var(--slate); }
+.niq-approved-report .ar-monitor-threshold { display: inline; font-weight: 700; }
+.niq-approved-report .ar-monitor-action { display: block; margin-top: 2pt; }
+.niq-approved-report .ar-monitor-included { align-self: end; border-radius: 8pt; background: #a63932; color: #fff; padding: 1pt 6pt; margin-bottom: 3pt; font-size: 6.3pt; line-height: 9pt; font-weight: 700; }
+.niq-approved-report .ar-monitor-table { --ar-row-pad: 3pt; font-size: 7.2pt; line-height: 9.3pt; }
+.niq-approved-report .ar-monitor-table col:first-child { width: 24%; }
+.niq-approved-report .ar-monitor-baseline { width: 16%; }
+.niq-approved-report .ar-monitor-followup { width: 25%; }
+.niq-approved-report .ar-monitor-table th { background: transparent; text-transform: none; letter-spacing: normal; }
+.niq-approved-report .ar-monitor-table th[scope="row"] { padding: var(--ar-row-pad) 5pt; vertical-align: top; border-bottom: .5pt solid var(--rule); color: var(--navy); font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+.niq-approved-report .ar-monitor-ladder-heading .ar-cite { margin-inline-start: 2pt; font-size: .75em; vertical-align: super; }
+.niq-approved-report .ar-monitor-table .ar-cite { display: block; font-size: 5.9pt; line-height: 8pt; font-weight: 500; }
+.niq-approved-report .ar-monitor-table .ar-monitor-lab-start > * { border-top: .9pt solid #9badb2; }
+.niq-approved-report .ar-monitor-table .ar-monitor-cycle-link { color: var(--teal); text-decoration: underline; text-underline-offset: 1pt; }
+.niq-approved-report .ar-followup-review { padding: 8pt 12pt; background: var(--tealXL); border-left: 3.5pt solid var(--teal); }
+.niq-approved-report .ar-followup-review h3 { margin: 0 0 5pt; }
+.niq-approved-report .ar-followup-review ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3pt 14pt; list-style: none; padding: 0; margin: 0; }
+.niq-approved-report .ar-followup-review li { display: flex; align-items: start; gap: 6pt; font-size: 7.2pt; line-height: 9.5pt; }
+.niq-approved-report .ar-followup-review li span { flex: 0 0 8pt; height: 8pt; margin-top: .5pt; border: .8pt solid var(--teal); border-radius: 1.7pt; }
+.niq-approved-report .ar-followup-signoff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18pt; margin-top: 15pt; }
+.niq-approved-report .ar-followup-signoff p { border-top: .65pt solid var(--slate); padding-top: 3pt; font-size: 7.1pt; }
+.niq-approved-report .ar-followup-signoff p:last-child { font-weight: 600; color: var(--teal); }
+.niq-approved-report .ar-continued-title { border-bottom: .6pt solid var(--rule); color: var(--teal); font-weight: 600; padding-bottom: 6pt; margin-bottom: 8pt; }
+.niq-approved-report .ar-vital-unavailable { margin-top: 14pt; color: var(--slate); }
+.niq-approved-report .ar-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+@media screen and (max-width: 670px) {
+  .niq-approved-report:not(.ar-paper-preview) .ar-monitor-pathway { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115pt), 1fr)); align-items: stretch; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-monitor-step { margin-top: 0; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-vital-details { grid-template-columns: minmax(0, 1fr); gap: 13pt; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-page:not(.ar-cover) { min-height: 0; padding: 26pt 17pt 48pt; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-foot { left: 17pt; right: 17pt; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-tiles { flex-wrap: wrap; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-tile { flex-basis: 43%; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-two { grid-template-columns: minmax(0, 1fr); gap: 8pt; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-glance-main .ar-chart { max-width: 240pt; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-card-grid, .niq-approved-report:not(.ar-paper-preview) .ar-card-grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .niq-approved-report:not(.ar-paper-preview) .ar-reference-list, .niq-approved-report:not(.ar-paper-preview) .ar-red-grid { columns: 1; }
+}
+
+@media print {
+  body.cr-print-document .niq-approved-report { width: 210mm; margin: 0; }
+  body.cr-print-document .niq-approved-report .ar-page {
+    height: 296.8mm;
+    min-height: 0;
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+  body.cr-print-document .niq-approved-report .ar-page:last-child { break-after: auto; }
+  body.cr-print-document .niq-approved-report .ar-page:not(.ar-cover) .ar-page-body {
+    position: absolute;
+    inset: 44pt 40pt 56pt;
+  }
+}
+.niq-approved-report .ar-window-label { display: flex; align-items: center; gap: 5px; min-height: 21px; color: var(--navy); font: 700 8px/8px var(--ar-sans); padding-right: 4px; }
+.niq-approved-report .ar-window-label .ic svg { height: 16px; width: 16px; }
+.niq-approved-report .ar-window-label div span { display: block; color: var(--slate); font-size: 6.7px; font-weight: 400; }
+
+/* CSS dimensions match the A4 print renderer. Scaling the outer browser canvas
+   afterwards preserves the printable line wrapping and page breaks. */
+.ar-preview-canvas { min-width: 0; width: 100%; overflow: hidden; }
+.niq-approved-report.ar-paper-preview { width: 210mm; max-width: none; margin: 0 auto; }
+.niq-approved-report.ar-paper-preview .ar-page { height: 296.8mm; min-height: 0; }
+.niq-approved-report.ar-paper-preview .ar-page:not(.ar-cover) .ar-page-body { position: absolute; inset: 44pt 40pt 56pt; }
