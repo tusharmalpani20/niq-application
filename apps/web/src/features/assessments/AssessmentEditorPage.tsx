@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { AssessmentFields } from "./AssessmentFields";
 import { AssessmentSectionNavigation } from "./AssessmentSectionNavigation";
 import { AssessmentReview } from "./AssessmentReview";
+import { AssessmentDraftCopy } from "./AssessmentDraftCopy";
 import { AssessmentSubmissionDialog } from "./AssessmentSubmissionDialog";
 import { assessmentResultView, sectionScoreLabel } from "./AssessmentResult";
 import { ClinicalReviewPanel } from "./ClinicalReviewPanel";
@@ -328,6 +329,11 @@ function AssessmentEditor({ organizationId, userId, assessmentId, role, developm
   return <div className="assessment-workflow @container">
     <PatientHeader compact patient={record.patient} assessmentLabel={`${record.reference} · ${record.status === "DRAFT" ? "Draft" : record.status.replaceAll("_", " ").toLowerCase()} assessment`} action={<div className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" className={record.isPriority ? "border-amber-300 bg-amber-50 text-amber-800" : ""} aria-pressed={record.isPriority} isDisabled={priorityBusy} onPress={() => { void togglePriority(); }}><Star className={`size-4 ${record.isPriority ? "fill-current" : ""}`} aria-hidden="true" />{record.isPriority ? "Priority" : "Mark priority"}</Button><span className="text-xs text-muted-foreground" role="status">{dirty ? "Unsaved changes" : notice || `Saved ${new Date(record.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}</span></div>} />
     {priorityError && <p role="alert" className="mb-3 text-sm text-destructive">{priorityError}</p>}
+    {record.status === "DRAFT" && typeof location.state?.draftCopyNotice === "string" &&
+      <p role="status" className="mb-3 rounded-lg border border-border bg-card p-3 text-sm">{location.state.draftCopyNotice}</p>}
+    {developmentToolsEnabled && record.status === "COMPLETED" && hasPermission(role, "assessments.create") &&
+      hasPermission(role, "assessments.edit") && hasPermission(role, "scans.perform") &&
+      <AssessmentDraftCopy organizationId={organizationId} assessmentId={record.id}/>}
     <div className={`assessment-progress-sticky sticky z-20 bg-background ${separatedEditor ? "rounded-xl" : "rounded-t-xl"}`}>
     <div className={`border border-border bg-card px-4 py-3 sm:px-5 ${separatedEditor ? "rounded-xl" : "rounded-t-xl"}`}>
       <div className="min-w-0"><div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm"><span>Questionnaire <strong>{coverage.percent === 100 ? "completed" : `${coverage.percent ?? "—"}% complete`}</strong></span><span className="text-xs text-muted-foreground">{coverage.answered}/{coverage.total} answered</span></div><div className="h-2 overflow-hidden rounded-full bg-muted shadow-inner" role="progressbar" aria-label="Overall questionnaire completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage.percent ?? 0}><div className="assessment-progress-fill h-full rounded-full bg-primary transition-all" style={{ width: `${coverage.percent ?? 0}%` }} /></div></div>
