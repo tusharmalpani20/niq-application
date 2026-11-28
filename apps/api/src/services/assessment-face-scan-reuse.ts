@@ -71,10 +71,14 @@ export class AssessmentFaceScanReuseService {
       ));
       if (current) throw new ServiceError("CONFLICT", "This assessment already has a selected Vital IQ measurement.");
       const state = workflow.unseal<StoredWorkflow>(target.workflow);
-      const sourceConnection = sourceRow.connection as Parameters<AssessmentFaceScanService["transport"]>[1];
-      const transport = await this.scans.transport(organizationId, sourceConnection, tx);
-      if (!isDeepStrictEqual(state.connection, sourceRow.connection))
+      // Early imported measurements stored this connection in the encrypted
+      // patient-data envelope. It must still match the target binding exactly.
+      const sourceConnection = typeof (sourceRow.connection as { encrypted?: unknown })?.encrypted === "string"
+        ? workflow.unseal<StoredWorkflow["connection"]>(sourceRow.connection)
+        : sourceRow.connection as StoredWorkflow["connection"];
+      if (!isDeepStrictEqual(state.connection, sourceConnection))
         throw new ServiceError("CONFLICT", "Both assessments must use the same scoring connection.");
+      const transport = await this.scans.transport(organizationId, sourceConnection, tx);
       const response = await this.fetcher(scoringServiceUrl(workflow.config.SCORING_API_URL!, `/v1/face-scans/${encodeURIComponent(sourceRow.remoteId)}/reuse`), {
         method: "POST", redirect: "error",
         headers: { authorization: `Bearer ${transport.credential}`, "content-type": "application/json", "x-request-id": context.requestId },
@@ -91,7 +95,7 @@ export class AssessmentFaceScanReuseService {
       const projection: FaceScanSession = { ...remote, id, historicalSource: { ...remote.historicalSource!, assessmentReference: formatAssessmentReference(source.serialNumber) } };
       const [saved] = await tx.insert(assessmentFaceScans).values({
         id, organizationId, assessmentId, revision: target.revision, cycle: target.cycle,
-        requestKey: input.requestKey, connection: sourceRow.connection, snapshot: sourceRow.snapshot,
+        requestKey: input.requestKey, connection: sourceConnection, snapshot: sourceRow.snapshot,
         remoteId: remote.id, state: "COMPLETED", isCurrent: true, active: false,
         // This links the original consent evidence; it does not assert a new consent or capture.
         consentId: sourceRow.consentId, projection: workflow.seal(projection),
