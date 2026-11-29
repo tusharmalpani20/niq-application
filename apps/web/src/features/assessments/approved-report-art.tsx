@@ -463,7 +463,7 @@ const illustrations = {
 
 export type ApprovedIllustration = keyof typeof illustrations;
 export function ReportIcon({ name }: { name: ApprovedIllustration }) {
-  return <span className="ic" aria-hidden="true">{illustrations[name]}</span>;
+  return <span className="ic" data-report-icon={name} aria-hidden="true">{illustrations[name]}</span>;
 }
 
 export const sectionArt = {

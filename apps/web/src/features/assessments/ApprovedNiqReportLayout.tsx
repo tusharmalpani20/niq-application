@@ -156,13 +156,20 @@ function weightTile(report: GeneratedReport) {
     tone={change === null || change === 0 ? undefined : change < 0 ? "ar-negative" : "ar-positive"}/>;
 }
 
-const priorityIcons = ["swallow", "priorityHeart", "muscle", "symptom", "diet"] satisfies ApprovedIllustration[];
-function priorityIcon(title: string, index: number): ApprovedIllustration {
+function priorityIcon(title: string): ApprovedIllustration {
+  if (/\b(?:fever|temperature|chills)\b/i.test(title)) return "warning";
   if (/\bswallow|dysphagia/i.test(title)) return "swallow";
-  if (/\bfluid|cardia|heart/i.test(title)) return "priorityHeart";
-  if (/\bweight|muscle|cachexia/i.test(title)) return "muscle";
+  if (/\b(?:cardia\w*|heart|palpitations?|fluid and sodium)\b/i.test(title)) return "priorityHeart";
+  if (/\b(?:fluid\w*|hydrat\w*|urine)\b/i.test(title)) return "fluid";
+  if (/\b(?:muscle|cachexia)\b/i.test(title)) return "muscle";
+  if (/\bweight\b/i.test(title)) return "weight";
+  if (/\b(?:nausea|vomit\w*)\b/i.test(title)) return "careNausea";
+  if (/\b(?:sore mouth|mouth soreness|mucositis)\b/i.test(title)) return "careMouth";
+  if (/\b(?:diarrh\w*|stools?|bowel)\b/i.test(title)) return "careDigestion";
+  if (/\btaste\b/i.test(title)) return "careTaste";
+  if (/\bbloat\w*\b/i.test(title)) return "careBloat";
   if (/\bdiet|vegetarian/i.test(title)) return "diet";
-  return priorityIcons[index] ?? "symptom";
+  return "diagnosis";
 }
 
 function AtAGlance({ report, organizationName, completion }: { report: GeneratedReport; organizationName: string; completion: number | null }) {
@@ -202,7 +209,7 @@ function AtAGlance({ report, organizationName, completion }: { report: Generated
         <colgroup><col style={{ width: "6.2%" }}/><col style={{ width: "21.7%" }}/><col style={{ width: "47.8%" }}/><col style={{ width: "24.3%" }}/></colgroup>
         <thead><tr><th aria-hidden="true"/><th>Priority</th><th>Why it matters for this patient</th><th>Action owner</th></tr></thead>
         <tbody>{priorities.map(({ title, why, action, owner }, index) => <tr key={index}>
-          <td><ReportIcon name={priorityIcon(title, index)}/></td>
+          <td><ReportIcon name={priorityIcon(title)}/></td>
           <td><b className="ar-value">{index + 1} · {title}</b></td>
           <td><Narrative text={why}/></td>
           <td className="ar-owner"><span className={`ar-chip${/patient|caregiver/i.test(owner) ? " ar-chip-violet" : /dietitian/i.test(owner) ? " ar-chip-green" : ""}`}>{owner}</span>
@@ -470,11 +477,12 @@ function RiskDots({ count }: { count: 1 | 2 | 3 | null }) {
   </svg>;
 }
 
-const reckonerGroups = [
-  { background: "#fbf1de", color: "#8a5a0c", icon: "groupAmber" },
-  { background: "#e3f1f1", color: "#155d61", icon: "groupTeal" },
-  { background: "#ece8f5", color: "#5b4a8a", icon: "groupViolet" },
-] as const;
+const reckonerGroups = new Map<string, { background: string; color: string; icon: ApprovedIllustration }>([
+  ["taxanes", { background: "#fbf1de", color: "#8a5a0c", icon: "groupAmber" }],
+  ["platinum_agents", { background: "#e3f1f1", color: "#155d61", icon: "groupTeal" }],
+  ["immune_checkpoint_inhibitors", { background: "#ece8f5", color: "#5b4a8a", icon: "groupViolet" }],
+]);
+const generalReckonerGroup = { background: "#eef3f4", color: "#46606a", icon: "diagnosis" } as const;
 
 function reckonerManagementText(effect: string, text: string) {
   if (!/^mucositis\s*·\s*diarrhoea$/iu.test(effect)) return text;
@@ -557,8 +565,8 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
         </td></tr>}
         <tr><th scope="col">Toxicity</th><th scope="col">Risk</th><th scope="col">Nutrition prophylaxis &amp; management</th><th scope="col">Escalate when</th><th scope="col">Ref</th></tr>
       </thead>
-      <tbody>{Array.from(groups.entries()).map(([key, group], index) => {
-        const art = reckonerGroups[index % reckonerGroups.length]!;
+      <tbody>{Array.from(groups.entries()).map(([key, group]) => {
+        const art = reckonerGroups.get(key) ?? generalReckonerGroup;
         return <Fragment key={key}>
           <tr className="ar-table-group"><td colSpan={5}><div className="ar-group" style={{ background: art.background, color: art.color }}>
             <ReportIcon name={art.icon}/>{group[0]?.classLabel}
@@ -777,9 +785,12 @@ function warningIcon(text: string): ApprovedIllustration {
   if (/\b(?:fever|temperature|chills|shivering)\b/i.test(text)) return "warning";
   if (/\b(?:breathless\w*|chest pain|palpitations?|racing heartbeat)\b/i.test(text)) return "priorityHeart";
   if (/\b(?:swallow\w*|chok\w*|food sticking)\b/i.test(text)) return "swallow";
+  if (/\b(?:sore mouth|mouth soreness|mucositis)\b/i.test(text)) return "careMouth";
+  if (/\burine\b/i.test(text)) return "fluid";
   if (/\b(?:weight gain|weight up|swelling|swollen)\b/i.test(text)) return "weight";
-  if (/\b(?:bowel|stools?|diarrh\w*|loose motions?)\b/i.test(text)) return "careDigestion";
-  if (/\b(?:fluids?|dehydrat\w*|urine|dizz\w*|vomit\w*)\b/i.test(text)) return "fluid";
+  if (/\b(?:bowel|stools?|diarrh\w*|loose motions?)\b/i.test(text)) return "careBloat";
+  if (/\b(?:nausea|vomit\w*)\b/i.test(text)) return "careNausea";
+  if (/\b(?:fluids?|dehydrat\w*|dizz\w*)\b/i.test(text)) return "fluid";
   return "cycleHotZone";
 }
 

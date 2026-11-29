@@ -119,8 +119,11 @@
 .niq-approved-report .ar-first-col td:first-child, .niq-approved-report .ar-first-col th:first-child { padding-left: 0; }
 .niq-approved-report .ar-priority-table { --ar-row-pad: 6pt; --ar-cell-align: middle; }
 .niq-approved-report .ar-priority-table td:first-child { width: 32pt; }
+.niq-approved-report .ar-priority-table td:first-child .ic { width: min(100%, 24pt); aspect-ratio: 1; padding: 1pt; }
+.niq-approved-report .ar-priority-table td:first-child .ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .niq-approved-report .ar-table .ar-table-group td { padding: 9pt 0 4pt; border-bottom: 0; }
 .niq-approved-report .ar-group { display: flex; align-items: center; gap: 6pt; min-height: 22pt; border-radius: 6pt; padding: 2pt 5.5pt; font-weight: 700; font-size: 8.4pt; }
+.niq-approved-report .ar-group .ic svg { width: 17pt; height: 17pt; }
 .niq-approved-report .ar-chip { display: inline-flex; align-items: center; gap: 3pt; border-radius: 7pt; padding: 2.4pt 6pt; font-weight: 600; font-size: 6.9pt; line-height: 9pt; min-height: 13.5pt; background: var(--tealL); color: var(--teal); }
 .niq-approved-report .ar-chip-violet { color: #5b4a8a; background: #ece8f5; }
 .niq-approved-report .ar-chip-green { color: #2f8a57; background: #e5f3ea; }

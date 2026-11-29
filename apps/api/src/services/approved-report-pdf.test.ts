@@ -130,6 +130,66 @@ test("At a Glance prints the saved missing inputs beside assessment completion",
   expect(glance).toContain("<b>Missing inputs</b> · six-month weight, food allergy status.");
 });
 
+test("approved report icons follow their labels and fit at preview zoom", async () => {
+  const priorities = [
+    ["Nausea", "Patient or caregiver", "careNausea"],
+    ["Recorded weight loss", "Dietitian", "weight"],
+    ["Swallowing difficulty", "Patient or caregiver", "swallow"],
+    ["Fever warning", "Patient or caregiver", "warning"],
+    ["Fluid and sodium plan", "Oncologist or cardiologist", "priorityHeart"],
+  ] as const;
+  const groups = [
+    { classId: "platinum_agents", classLabel: "Platinum agents", icon: "groupTeal" },
+    { classId: null, classLabel: "All cytotoxic classes", icon: "diagnosis" },
+    { classId: "taxanes", classLabel: "Taxanes", icon: "groupAmber" },
+    { classId: "immune_checkpoint_inhibitors", classLabel: "Immune checkpoint inhibitors", icon: "groupViolet" },
+  ];
+  const warnings = [
+    ["Contact the care team for worsening mouth soreness.", "careMouth"],
+    ["Contact the care team for reduced urine output or new swelling.", "fluid"],
+    ["Contact the care team for persistent diarrhoea.", "careBloat"],
+  ] as const;
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportEditorial: { priorities: priorities.map(([title, owner]) => ({
+      title, owner, why: "Recorded finding.", action: "Approved action.", evidenceIds: ["example"],
+    })) },
+    reportSections: { ...report.reportSections!, drugClassRows: groups.map(({ classId, classLabel }, index) => ({
+      ...longRows[index]!, classId, classLabel,
+    })) },
+    narrative: { ...report.narrative, redFlagsAdvice: warnings.map(([line]) => line).join("\n") },
+  }, brand);
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 660, height: 1123 } });
+    await page.setContent(html);
+    await page.locator(".niq-approved-report").evaluate(element => {
+      element.classList.add("ar-paper-preview");
+      element.parentElement!.style.zoom = "0.83";
+    });
+    const icons = page.locator(".ar-priority-table [data-report-icon]");
+    expect(await icons.evaluateAll(elements => elements.map(element => element.getAttribute("data-report-icon"))))
+      .toEqual(priorities.map(([, , icon]) => icon));
+    expect(await page.locator(".ar-priority-table .ar-chip").allTextContents()).toEqual(priorities.map(([, owner]) => owner));
+    expect(await icons.evaluateAll(elements => elements.every(element => {
+      const svg = element.querySelector("svg")!;
+      const glyph = svg.getBoundingClientRect();
+      const slot = element.getBoundingClientRect();
+      const cell = element.closest("td")!.getBoundingClientRect();
+      return glyph.width > 0 && Math.abs(glyph.width - glyph.height) < 0.5
+        && glyph.left > slot.left && glyph.right < slot.right && glyph.right < cell.right
+        && glyph.top > slot.top && glyph.bottom < slot.bottom && getComputedStyle(svg).overflow === "visible";
+    }))).toBe(true);
+    expect(await page.locator(".ar-clinician-table .ar-group [data-report-icon]")
+      .evaluateAll(elements => elements.map(element => element.getAttribute("data-report-icon"))))
+      .toEqual(groups.map(({ icon }) => icon));
+    expect(await page.locator(".ar-red-grid [data-report-icon]")
+      .evaluateAll(elements => elements.map(element => element.getAttribute("data-report-icon"))))
+      .toEqual(warnings.map(([, icon]) => icon));
+  } finally { await browser.close(); }
+}, 30_000);
+
 test("Assess explains the missing six-month weight without using the one-month weight for GLIM or cachexia", async () => {
   const html = await renderGeneratedReportHtml({
     ...report,
