@@ -57,7 +57,10 @@ function Panel({ title, text, icon, tone }: { title: string; text: string | unde
 
 function Cover({ report, organizationName }: { report: GeneratedReport; organizationName: string }) {
   const issuedAt = report.approvedAt ?? report.generatedAt;
-  const source = report.assessment.facilityName || organizationName;
+  const hospital = organizationName.trim();
+  const facility = report.assessment.facilityName?.trim();
+  const source = [hospital, facility?.toLowerCase() === hospital.toLowerCase() ? undefined : facility]
+    .filter(Boolean).join(", ");
   return <section className="ar-page ar-cover" aria-label="Report cover">
     <div className="ar-cover-marks">
       <img className="ar-cover-primary-logo" src="/nutra-iq-logo.png" alt="Nutra-IQ, the assessment protocol"/>

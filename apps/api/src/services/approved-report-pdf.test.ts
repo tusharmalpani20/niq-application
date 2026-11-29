@@ -91,6 +91,7 @@ test("approved report print assets and HTML share all sections and keep branding
   expect(html).toContain('data:image/svg+xml;base64,');
   expect(html).toContain("data:font/woff2;base64,");
   expect(html).toContain("Knowledge Partner");
+  expect(html).toContain("Issued by Fixture Clinic, Fixture Facility");
   for (const name of ["nutra-iq-logo.png", "eioms-logo.png"]) {
     const logo = await Bun.file(new URL(`../../../web/public/${name}`, import.meta.url)).arrayBuffer();
     expect(html).toContain(`data:image/png;base64,${Buffer.from(logo).toString("base64")}`);
