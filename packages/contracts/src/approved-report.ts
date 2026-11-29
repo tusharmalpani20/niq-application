@@ -122,7 +122,11 @@ export const approvedReportSectionsSchema = z.object({
       panels: z.array(z.object({ heading: label, guidance: text })).min(1).max(5),
     })).max(100),
     windows: z.array(z.object({
-      label, startDay: z.number().int().min(0).max(28), endDay: day, classLabel: label, phase: label,
+      label, startDay: z.number().int().min(0).max(28), endDay: z.number().int().min(0).max(28),
+      classLabel: label, phase: label, qualifier: z.enum(["peak", "about", "from", "from about"]).optional(),
+    })).max(200).optional(),
+    phaseEffects: z.array(z.object({
+      phase: label, label, classLabel: label,
     })).max(200).optional(),
     actions: z.array(z.object({
       phase: label, label, text, referenceIds: z.array(id).max(100),
