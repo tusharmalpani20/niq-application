@@ -94,8 +94,8 @@ export const faceScanListSchema = z.object({
 });
 export type FaceScanSession = z.infer<typeof faceScanSessionSchema>;
 
-// Keep the saved Vital IQ detail labels and units consistent across the
-// assessment screen and the clinical report. Unknown provider fields stay out.
+// The assessment and report share this list of displayed Vital IQ metrics.
+// Provider-only fields such as HbA1c remain in saved scan data.
 export const faceScanAdditionalMetricGroups = [
   { id: "circulation", title: "Heart & circulation", metrics: [
     { key: "sdnn", id: "sdnn", label: "SDNN", unit: "ms" },
@@ -121,17 +121,11 @@ export const faceScanAdditionalMetricGroups = [
   ] },
   { id: "other", title: "Other scores", metrics: [
     { key: "heartHealthScore", id: "heart_health_score", label: "Heart health score", unit: "/100" },
-    { key: "hba1c", id: "hba1c", label: "HbA1c", unit: "%" },
     { key: "diabetesControlScore", id: "diabetes_control_score", label: "Diabetes control score", unit: "/100" },
   ] },
 ] as const;
 
-// The assessment can show all known provider fields. Reports exclude fields
-// that have not been approved for patient-facing publication.
-export const reportFaceScanAdditionalMetricGroups = faceScanAdditionalMetricGroups.map(group => ({
-  ...group,
-  metrics: group.metrics.filter(metric => metric.id !== "hba1c"),
-}));
+export const reportFaceScanAdditionalMetricGroups = faceScanAdditionalMetricGroups;
 
 /** A finished capture only satisfies required scanning when it can be used in scoring. */
 export function hasUsableFaceScan(session: FaceScanSession | null | undefined): boolean {

@@ -13,7 +13,7 @@ const detailIcons: Record<string, LucideIcon> = {
   stressIndex: Brain, prq: Wind,
   bmi: Weight, vo2max: Wind, intensity: Zap, bodyFat: Percent,
   totalBodyWater: Droplets, bodyWaterPercent: Droplet, bloodVolume: Droplets,
-  heartHealthScore: HeartPulse, hba1c: Droplet, diabetesControlScore: Gauge,
+  heartHealthScore: HeartPulse, diabetesControlScore: Gauge,
 };
 
 function ResultGroup({ title, icon: Icon, availability, outOfRangeCount = 0, children }: { title: string; icon: LucideIcon; availability?: string; outOfRangeCount?: number; children: ReactNode }) {
