@@ -362,6 +362,7 @@ function Citations({ ids, refs, empty = null }: { ids: string[]; refs: ReportBib
 }
 
 const preCycleGuideAnchor = "ar-cycle-pre-cycle";
+const rowsPerCycleChart = 8;
 const phaseIcons: Partial<Record<string, ApprovedIllustration>> = {
   "Pre-cycle": "cyclePreparation",
   "Hot zone": "cycleHotZone",
@@ -371,16 +372,19 @@ function ImmunotherapyCoverageNote() {
   return <p className="ar-small ar-reckoner-coverage"><b>Immunotherapy</b> · No guidance matched. Confirm the drug class with the oncology team.</p>;
 }
 
+function preCycleCardHeading(panels: readonly { heading: string }[]) {
+  const days = panels.map(panel => /\bD[-−–](\d{1,2})\s+to\s+D0\b/iu.exec(panel.heading)?.[1]);
+  const [firstDay] = days;
+  return firstDay && days.every(day => day === firstDay)
+    ? `Pre-cycle · Before dosing (D−${firstDay} to D0)`
+    : "Pre-cycle · Before dosing";
+}
+
 function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
   report: GeneratedReport; refs: ReportBibliography; immunotherapyGuidanceMissing: boolean;
 }) {
   const cycle = report.reportSections?.cycle;
-  const classWindowCounts = new Map<string, number>();
-  const overviewWindows = (cycle?.windows ?? []).map(window => {
-    const order = classWindowCounts.get(window.classLabel) ?? 0;
-    classWindowCounts.set(window.classLabel, order + 1);
-    return { window, order };
-  }).sort((a, b) => a.order - b.order).slice(0, 8).map(({ window }) => window);
+  const overviewWindows = cycle?.windows ?? [];
   const phaseOf = (heading: string) => cycle?.phases.find(({ label }) => heading === label ||
     heading.startsWith(`${label}\n`) || heading.startsWith(`${label} `))?.label;
   const actionPhases = new Set(cycle?.actions?.map(action => action.phase));
@@ -404,17 +408,24 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
     {cycle ? <>
       {cycle.overview && <p className="ar-lead">{cycle.overview}</p>}
       {overviewWindows.length > 0 && <p className="ar-small ar-cycle-note">The bars show when effects may occur for the recorded drug classes.</p>}
-      <PhaseTimeline cycle={cycle} windows={overviewWindows}/>
+      {Array.from({ length: Math.ceil(overviewWindows.length / rowsPerCycleChart) }, (_, index) =>
+        <PhaseTimeline key={index} days={cycle.days}
+          windows={overviewWindows.slice(index * rowsPerCycleChart, (index + 1) * rowsPerCycleChart)}/>)}
       <div className="ar-card-grid ar-card-grid-3 ar-cycle-phase-cards" data-ar-grid>
         {[...cycle.phases].sort((a, b) => Number(b.label === "Pre-cycle") - Number(a.label === "Pre-cycle")).map(phase => {
           const items = cycle.sections.flatMap(section => section.panels
             .filter(panel => panel.guidance && phaseOf(panel.heading) === phase.label)
             .map(panel => ({ classLabel: section.title, id: section.id, ...panel })));
           const actions = cycle.actions?.filter(action => action.phase === phase.label) ?? [];
+          const watch = [...new Set(cycle.phaseEffects?.filter(effect => effect.phase === phase.label).map(effect => effect.label))];
+          const isPreCycle = phase.label === "Pre-cycle";
           return <section className="ar-card ar-phase-card" key={phase.label} data-phase={phase.label}
-            id={phase.label === "Pre-cycle" ? preCycleGuideAnchor : undefined}>
-          <h3 className="ar-card-head"><ReportIcon name={phaseIcons[phase.label] ?? "cyclePreparation"}/>{phase.label} (D{phase.startDay}–D{phase.endDay})</h3>
-          {actions.length > 0 ? <ul className="ar-phase-actions">{actions.map(action => <li key={action.label}>
+            id={isPreCycle ? preCycleGuideAnchor : undefined}>
+          <h3 className="ar-card-head"><ReportIcon name={phaseIcons[phase.label] ?? "cyclePreparation"}/>
+            {isPreCycle ? preCycleCardHeading(items) : `${phase.label} (D${phase.startDay}–D${phase.endDay})`}
+          </h3>
+          {actions.length > 0 ? <ul className="ar-phase-actions">{watch.length > 0 &&
+            <li className="ar-phase-watch"><b>Watch for</b> · {watch.join(", ")}</li>}{actions.map(action => <li key={action.label}>
             <b>{action.label}</b> · {action.text} <Citations ids={action.referenceIds} refs={refs}/>
           </li>)}</ul> : items.length > 0 && <ul>{items.map(item =>
             <li key={`${item.id}-${item.heading}`}><b>{item.classLabel}</b> · {item.guidance}</li>)}</ul>}

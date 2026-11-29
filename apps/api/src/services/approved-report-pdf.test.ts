@@ -183,10 +183,18 @@ test("Assess prints the saved BMI result and marks the approved cachexia band wh
 test("the cycle map prints supplied actions with citations and retains the matching class detail", async () => {
   const cycle = approvedReportSectionsSchema.shape.cycle.parse({
     days: 21, overview: "", referenceIds: ["drug:1"],
-    phases: [{ label: "Hot zone", startDay: 1, endDay: 6 }, { label: "Nadir", startDay: 7, endDay: 14 }],
-    windows: [{ label: "Nausea", startDay: 1, endDay: 6, classLabel: "Taxanes", phase: "Hot zone" }],
+    phases: [{ label: "Hot zone", startDay: 1, endDay: 6 }, { label: "Nadir", startDay: 7, endDay: 14 },
+      { label: "Pre-cycle", startDay: 15, endDay: 21 }],
+    windows: [
+      { label: "Steroid-premedication hyperglycaemia", startDay: 0, endDay: 2, classLabel: "Taxanes", phase: "Pre-cycle" },
+      { label: "Nausea and vomiting", startDay: 1, endDay: 5, classLabel: "Platinum agents", phase: "Hot zone", qualifier: "peak" },
+      { label: "Taste change", startDay: 2, endDay: 14, classLabel: "Taxanes", phase: "Nadir" },
+      { label: "Mucositis and diarrhoea", startDay: 5, endDay: 12, classLabel: "Taxanes", phase: "Nadir" },
+    ],
+    phaseEffects: [{ phase: "Hot zone", label: "Myalgia", classLabel: "Taxanes" }],
     actions: [{ phase: "Hot zone", label: "If nausea occurs", text: "Small, frequent, bland meals.", referenceIds: ["drug:1"] }],
     sections: [{ id: "taxanes", title: "Taxanes", panels: [
+      { heading: "Pre-cycle\nD-7 to D0 (D15–21 of previous cycle)", guidance: "Toxicities: Steroid-premedication hyperglycaemia (D0–2)" },
       { heading: "Hot zone D1–D6", guidance: "Toxicities: Nausea" },
       { heading: "Nadir\nD7–D14", guidance: "Toxicities: Neutropenia" },
     ] }],
@@ -195,8 +203,15 @@ test("the cycle map prints supplied actions with citations and retains the match
     ...report, reportSections: { ...report.reportSections!, cycle },
   }, brand);
   const page = html.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
+  expect(page).toContain("Pre-cycle · Before dosing (D−7 to D0)");
+  expect(page.indexOf("Pre-cycle · Before dosing")).toBeLessThan(page.indexOf("Hot zone (D1–D6)"));
   expect(page).toContain("Hot zone (D1–D6)");
   expect(page).toContain("Nadir (D7–D14)");
+  expect(page).toContain("Nausea and vomiting: D1–D5 peak");
+  expect(page).toContain("Taste change: D2–D14");
+  expect(page).toContain("Mucositis and diarrhoea: D5–D12");
+  expect(page).not.toContain("Myalgia: D1–D6");
+  expect(page).toContain("<b>Watch for</b> · Myalgia");
   expect(page).toContain("<b>If nausea occurs</b> · Small, frequent, bland meals.");
   expect(page).toContain('href="#ar-ref-1"');
   expect(page).toContain("Toxicities: Nausea");

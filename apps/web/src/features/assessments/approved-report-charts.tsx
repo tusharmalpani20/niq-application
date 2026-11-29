@@ -157,22 +157,25 @@ const toxicityMarks: ReadonlyArray<{ match: RegExp; icon: ApprovedIllustration; 
   { match: /fluid|oedema|edema/i, icon: "fluid", color: "#1f7f82" },
 ];
 type Cycle = NonNullable<ApprovedReportSections["cycle"]>;
+type CycleWindow = NonNullable<Cycle["windows"]>[number];
 
-export function PhaseTimeline({ cycle, windows }: { cycle: Cycle; windows?: NonNullable<Cycle["windows"]> }) {
+function timingLabel({ startDay, endDay, qualifier }: CycleWindow) {
+  const days = startDay === endDay ? `D${startDay}` : `D${startDay}–D${endDay}`;
+  if (qualifier === "peak") return `${days} peak`;
+  return qualifier ? `${qualifier} ${days}` : days;
+}
+
+export function PhaseTimeline({ days, windows }: { days: Cycle["days"]; windows: CycleWindow[] }) {
   const chartStart = 159;
-  const startsAtZero = Boolean(windows?.some(window => window.startDay === 0));
+  const chartEnd = 508;
+  const startsAtZero = windows.some(window => window.startDay === 0);
   const firstDay = startsAtZero ? 0 : 1;
-  const step = (508 - chartStart) / (cycle.days - firstDay + 1);
+  const step = (chartEnd - chartStart) / (days - firstDay + 1);
   const position = (day: number) => chartStart + (day - firstDay) * step;
-  const ticks = [...new Set([firstDay, ...Array.from({ length: Math.floor(cycle.days / 3) }, (_, i) => 3 * (i + 1)), cycle.days])];
-  const rows = windows?.length ? windows.map(window => ({
-    ...window,
-    detail: window.classLabel,
-    color: phaseColors[window.phase] ?? "#1f7f82",
-  })) : cycle.phases.map(phase => ({ ...phase, detail: null, color: phaseColors[phase.label] ?? "#1f7f82" }));
+  const ticks = [...new Set([firstDay, ...Array.from({ length: Math.floor(days / 3) }, (_, i) => 3 * (i + 1)), days])];
   const rowHeight = 25;
-  const height = 23 + rows.length * rowHeight;
-  return <svg className="ar-chart ar-phase-chart" viewBox={`0 0 515 ${height}`} role="img" aria-label={rows.map(row => `${row.label}: days ${row.startDay} to ${row.endDay}`).join(", ")}>
+  const height = 23 + windows.length * rowHeight;
+  return <svg className="ar-chart ar-phase-chart" viewBox={`0 0 515 ${height}`} role="img" aria-label={windows.map(window => `${window.label}: ${timingLabel(window)}`).join(", ")}>
     {ticks.map(day => {
       const x = position(day) + step / 2;
       return <g key={day}>
@@ -180,23 +183,28 @@ export function PhaseTimeline({ cycle, windows }: { cycle: Cycle; windows?: NonN
         <text x={x} y="11" textAnchor="middle" fontSize="7" fill="#46606a">D{day}</text>
       </g>;
     })}
-    {rows.map(({ label, detail, startDay, endDay, color }, index) => {
+    {windows.map((window, index) => {
+      const { label, classLabel, phase, startDay, endDay } = window;
       const mark = toxicityMarks.find(item => item.match.test(label));
-      const ink = mark?.color ?? color;
+      const ink = mark?.color ?? phaseColors[phase] ?? "#1f7f82";
       const x = position(startDay);
       const width = (endDay - startDay + 1) * step;
       const y = 19 + index * rowHeight;
-      const windowLabel = startDay === endDay ? `D${startDay}` : `D${startDay}–D${endDay}`;
+      const windowLabel = timingLabel(window);
+      const labelWidth = windowLabel.length * 4 + 8;
+      const fitsInside = width >= labelWidth;
+      const labelToRight = !fitsInside && chartEnd - (x + width) >= labelWidth;
+      const labelX = fitsInside ? x + 5 : labelToRight ? x + width + 4 : x - 4;
       return <g key={index}>
         <foreignObject x="0" y={y - 2} width={chartStart - 6} height={rowHeight}>
           <div className="ar-window-label">
             <ReportIcon name={mark?.icon ?? "cyclePreparation"}/>
-            <div><strong>{label}</strong>{detail && <span>{detail}</span>}</div>
+            <div><strong>{label}</strong><span>{classLabel}</span></div>
           </div>
         </foreignObject>
         <rect x={x} y={y} width={width} height="19" rx="8" fill={ink}/>
-        {width >= 28 && <text x={x + 4} y={y + 13} fontSize="7" fontWeight="600" fill="#fff">{windowLabel}</text>}
-        {width < 28 && <text x={x + width / 2} y={y + 13} textAnchor="middle" fontSize="6.4" fontWeight="600" fill="#fff">{startDay}</text>}
+        <text x={labelX} y={y + 13} textAnchor={fitsInside || labelToRight ? "start" : "end"}
+          fontSize="7" fontWeight="600" fill={fitsInside ? "#fff" : ink}>{windowLabel}</text>
       </g>;
     })}
   </svg>;
