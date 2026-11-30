@@ -305,7 +305,8 @@
 .niq-approved-report .ar-monitor-action { display: block; margin-top: 2pt; }
 .niq-approved-report .ar-monitor-included { align-self: end; border-radius: 8pt; background: #a63932; color: #fff; padding: 1pt 6pt; margin-bottom: 3pt; font-size: 6.3pt; line-height: 9pt; font-weight: 700; }
 .niq-approved-report .ar-monitor-table { --ar-row-pad: 3pt; font-size: 7.2pt; line-height: 9.3pt; }
-.niq-approved-report .ar-monitor-table col:first-child { width: 24%; }
+.niq-approved-report .ar-monitor-table col:first-child:not(:last-child) { width: 24%; }
+.niq-approved-report .ar-monitor-table col:first-child:has(+ .ar-monitor-trigger-column) { width: 30%; }
 .niq-approved-report .ar-monitor-baseline { width: 16%; }
 .niq-approved-report .ar-monitor-followup { width: 25%; }
 .niq-approved-report .ar-monitor-table th { background: transparent; text-transform: none; letter-spacing: normal; }

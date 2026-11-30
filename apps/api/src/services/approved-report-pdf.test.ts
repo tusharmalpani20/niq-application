@@ -517,6 +517,20 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
     expect(await monitor.locator(".ar-followup-signoff p").allTextContents()).toEqual([
       "Reviewing dietitian · signature · date", "Treating oncologist · signature · date", "Next NIQ reassessment",
     ]);
+    await page.setContent(await renderGeneratedReportHtml({
+      ...report,
+      reportSections: {
+        ...report.reportSections!,
+        monitoring: { ...monitoring, measurements: [{ id: "intake", parameter: "Dietary intake", trigger: intakeTrigger }] },
+      },
+    }, brand));
+    expect(await monitor.getByRole("columnheader").allTextContents()).toEqual(["Parameter", "Trigger to act"]);
+    const sparseRow = monitor.locator(".ar-monitor-table tbody tr");
+    expect(await sparseRow.locator("th,td").allTextContents()).toEqual(["Dietary intake", intakeTrigger]);
+    expect(await sparseRow.locator(".ar-monitor-threshold").allTextContents()).toEqual(thresholds);
+    const triggerWidth = await sparseRow.locator("td").evaluate(element => element.getBoundingClientRect().width);
+    const scheduleWidth = await monitor.locator(".ar-monitor-table").evaluate(element => element.getBoundingClientRect().width);
+    expect(triggerWidth).toBeGreaterThan(scheduleWidth * 0.65);
     const { monitoring: _monitoring, ...savedSections } = report.reportSections!;
     await page.setContent(await renderGeneratedReportHtml({
       ...report,
@@ -524,8 +538,8 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
       narrative: { ...report.narrative, monitoringSummary: "Review the **saved observation**.\nRecord weight as directed." },
     }, brand));
     const savedRows = monitor.locator(".ar-monitor-table tbody tr");
-    expect(await savedRows.nth(0).locator("th,td").allTextContents()).toEqual(["Review the saved observation.", "", "", ""]);
-    expect(await savedRows.nth(1).locator("th,td").allTextContents()).toEqual(["Record weight as directed.", "", "", ""]);
+    expect(await savedRows.nth(0).locator("th,td").allTextContents()).toEqual(["Review the saved observation."]);
+    expect(await savedRows.nth(1).locator("th,td").allTextContents()).toEqual(["Record weight as directed."]);
     expect(await monitor.locator(".ar-monitor-step").count()).toBe(0);
     expect(await monitor.locator(".ar-followup-review li").count()).toBe(0);
   } finally { await browser.close(); }

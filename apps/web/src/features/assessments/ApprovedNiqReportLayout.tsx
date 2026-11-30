@@ -895,6 +895,9 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
   const schedule: NonNullable<ApprovedReportSections["monitoring"]>["measurements"] = measurements.length
     ? measurements : sentenceList(report.narrative.monitoringSummary)
     .map((parameter, index) => ({ id: `saved-${index}`, parameter }));
+  const hasBaseline = schedule.some(({ baseline }) => baseline?.trim());
+  const hasFollowUp = schedule.some(({ followUp }) => followUp?.trim());
+  const hasTrigger = schedule.some(({ trigger }) => trigger?.trim());
   const firstLabRow = schedule.findIndex(({ id }) => labMeasurementIds.has(id));
   const cycle = report.reportSections?.cycle;
   const hasPreCycleGuide = cycle?.phases.some(({ label }) => label === "Pre-cycle");
@@ -919,8 +922,18 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
     {schedule.length > 0 && <section className="ar-flow-block">
       <h3 className="ar-h2">Measurement schedule</h3>
       <table className="ar-table ar-monitor-table">
-        <colgroup><col/><col className="ar-monitor-baseline"/><col className="ar-monitor-followup"/><col/></colgroup>
-        <thead><tr><th scope="col">Parameter</th><th scope="col">Baseline</th><th scope="col">Follow-up</th><th scope="col">Trigger to act</th></tr></thead>
+        <colgroup>
+          <col/>
+          {hasBaseline && <col className="ar-monitor-baseline"/>}
+          {hasFollowUp && <col className="ar-monitor-followup"/>}
+          {hasTrigger && <col className="ar-monitor-trigger-column"/>}
+        </colgroup>
+        <thead><tr>
+          <th scope="col">Parameter</th>
+          {hasBaseline && <th scope="col">Baseline</th>}
+          {hasFollowUp && <th scope="col">Follow-up</th>}
+          {hasTrigger && <th scope="col">Trigger to act</th>}
+        </tr></thead>
         <tbody>
           {schedule.map(({ id, parameter, baseline, followUp, trigger, referenceIds }, index) => {
             const rowReferences = referenceIds ?? [];
@@ -929,8 +942,9 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
             const citations = linkBaseline ? rowReferences.filter(ref => !cycleReferences.has(ref)) : rowReferences;
             return <tr key={id} className={index === firstLabRow && index > 0 ? "ar-monitor-lab-start" : undefined}>
               <th scope="row"><Narrative text={parameter}/><Citations ids={citations} refs={refs}/></th>
-              <td>{linkBaseline ? <a className="ar-monitor-cycle-link" href={`#${preCycleGuideAnchor}`}>{baseline}</a> : baseline}</td>
-              <td>{followUp}</td><td>{trigger && <MonitorTrigger text={trigger}/>}</td>
+              {hasBaseline && <td>{linkBaseline ? <a className="ar-monitor-cycle-link" href={`#${preCycleGuideAnchor}`}>{baseline}</a> : baseline}</td>}
+              {hasFollowUp && <td>{followUp}</td>}
+              {hasTrigger && <td>{trigger && <MonitorTrigger text={trigger}/>}</td>}
             </tr>;
           })}
         </tbody>
