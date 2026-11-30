@@ -136,6 +136,10 @@
 .niq-approved-report .ar-rule-priority-text { white-space: pre-line; }
 .niq-approved-report .ar-rule-owner div:empty { min-height: 3pt; }
 .niq-approved-report .ar-rule-owner .ar-chip { padding: 0 4pt; min-height: 0; margin-inline-end: 3pt; }
+.niq-approved-report .ar-priority-detail { overflow-wrap: anywhere; }
+.niq-approved-report .ar-priority-detail-part { margin-bottom: 6pt; }
+.niq-approved-report .ar-priority-detail-part h4 { margin: 0 0 3pt; font-weight: 700; color: var(--slate); }
+.niq-approved-report .ar-priority-detail-part .ar-chip { margin-bottom: 3pt; }
 .niq-approved-report .ar-table-lines { white-space: pre-line; }
 .niq-approved-report .ar-reckoner-title { font-size: 22pt; line-height: 25pt; }
 .niq-approved-report .ar-reckoner-table-wrap { margin-top: 5pt; }

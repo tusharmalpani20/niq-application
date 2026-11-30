@@ -51,6 +51,116 @@ export function paginateApprovedReport(root?: HTMLElement) {
     const hasContent = () => Array.from(current.children).some(child => !child.matches(".ar-continued-title"));
     const elementTooTall = () => new Error(`Approved report element is taller than one A4 page in “${title}”`);
 
+    // Fit the largest available prefix using the real print layout. Keep the
+    // original text and markup, splitting between words whenever possible.
+    const takePriorityText = (remaining: HTMLElement, target: HTMLElement, splitLongWord: boolean) => {
+      const nodes = document.createTreeWalker(remaining, NodeFilter.SHOW_TEXT);
+      const words: Array<{ node: Text; offset: number }> = [];
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode as Text;
+        for (const match of node.data.matchAll(/\S+\s*|\s+/gu)) {
+          words.push({ node, offset: match.index + match[0].length });
+        }
+      }
+      const range = document.createRange();
+      range.setStart(remaining, 0);
+      const lastFit = (cuts: typeof words) => {
+        let low = 0;
+        let high = cuts.length;
+        while (low < high) {
+          const middle = Math.floor((low + high) / 2);
+          const { node, offset } = cuts[middle]!;
+          range.setEnd(node, offset);
+          target.replaceChildren(range.cloneContents());
+          if (fits()) low = middle + 1;
+          else high = middle;
+        }
+        return cuts[low - 1];
+      };
+      let cut = lastFit(words);
+      if (!cut && splitLongWord && words[0]) {
+        const first = words[0];
+        const letters: typeof words = [];
+        let offset = 0;
+        for (const letter of first.node.data.slice(0, first.offset)) {
+          offset += letter.length;
+          letters.push({ node: first.node, offset });
+        }
+        cut = lastFit(letters);
+      }
+      if (!cut) return false;
+      range.setEnd(cut.node, cut.offset);
+      target.replaceChildren(range.extractContents());
+      return true;
+    };
+
+    // An unusually long priority gets a wider reading area. Repeat the
+    // priority title and the owner of any action that spans pages.
+    const placeLongPriority = (row: HTMLTableRowElement, table: HTMLTableElement) => {
+      const title = row.cells[1]!.textContent;
+      const actionCell = row.cells[3]!;
+      const ruleActions = actionCell.querySelector(":scope > .ar-rule-owner");
+      const actionParts = ruleActions ? Array.from(ruleActions.children) : [actionCell];
+      const headings = table.tHead!.rows[0]!.cells;
+      const parts = [
+        { label: headings[2]!.textContent, content: row.cells[2]! },
+        ...actionParts.map(content => ({ label: headings[3]!.textContent, content })),
+      ];
+      let detail: HTMLElement | undefined;
+      let lastLabel: string | null = null;
+
+      for (const { label, content } of parts) {
+        const remaining = document.createElement("div");
+        remaining.append(...Array.from(content.childNodes, node => node.cloneNode(true)));
+        const owner = remaining.querySelector(":scope > .ar-chip");
+        owner?.remove();
+        if (!remaining.textContent?.trim() && !owner) continue;
+
+        while (true) {
+          if (!detail) {
+            detail = document.createElement("section");
+            detail.className = "ar-priority-detail ar-flow-block";
+            const heading = document.createElement("h3");
+            heading.className = "ar-h2";
+            heading.textContent = title;
+            detail.append(heading);
+            current.append(detail);
+          }
+          const firstPart = detail.children.length === 1;
+          const part = document.createElement("div");
+          part.className = "ar-priority-detail-part";
+          if (label !== lastLabel) {
+            const heading = document.createElement("h4");
+            heading.textContent = label;
+            part.append(heading);
+          }
+          if (owner) part.append(owner.cloneNode(true));
+          const target = document.createElement("div");
+          target.className = "ar-priority-detail-text ar-rule-priority-text";
+          target.append(...Array.from(remaining.childNodes, node => node.cloneNode(true)));
+          part.append(target);
+          detail.append(part);
+          if (fits()) {
+            lastLabel = label;
+            break;
+          }
+          if (takePriorityText(remaining, target, firstPart)) {
+            if (!remaining.textContent?.trim()) {
+              lastLabel = label;
+              break;
+            }
+          } else {
+            part.remove();
+            if (firstPart) detail.remove();
+            if (!hasContent()) throw elementTooTall();
+          }
+          current = newPage();
+          detail = undefined;
+          lastLabel = null;
+        }
+      }
+    };
+
     const placeTable = (wrapper: HTMLElement, table: HTMLTableElement) => {
       const rows = Array.from(table.tBodies).flatMap(group => Array.from(group.rows));
       let chunk!: HTMLElement;
@@ -89,7 +199,13 @@ export function paginateApprovedReport(root?: HTMLElement) {
           current = newPage();
           startChunk();
           addRow(row);
-          if (!fits()) throw elementTooTall();
+          if (!fits()) {
+            if (!table.classList.contains("ar-priority-table")) throw elementTooTall();
+            chunk.remove();
+            placeLongPriority(row, table);
+            startChunk();
+            continue;
+          }
         }
         copiedGroup = currentGroup;
         placed++;
@@ -160,7 +276,7 @@ export function paginateApprovedReport(root?: HTMLElement) {
       if (fits()) return;
       element.remove();
       const table = element.matches("table") ? element as HTMLTableElement : element.querySelector<HTMLTableElement>(":scope > table");
-      if (table?.tBodies[0] && table.tBodies[0].rows.length > 1) {
+      if (table?.tBodies[0] && (table.tBodies[0].rows.length > 1 || table.classList.contains("ar-priority-table"))) {
         placeTable(element, table);
         return;
       }

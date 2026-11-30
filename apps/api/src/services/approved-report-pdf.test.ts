@@ -1017,3 +1017,41 @@ test("approved supplement table displays matched catalog images before the patie
   expect(productTable).not.toContain("Future phase product");
   expect(productTable).not.toContain("Recovery phase product");
 }, 30_000);
+
+test("At a Glance continues a priority taller than one page without losing its rationale, actions or owner", async () => {
+  const why = "Complete reason with attached qualifiers. ".repeat(180).trim();
+  const firstAction = "Review this care action and its original conditions. ".repeat(204).trim();
+  const secondAction = "Keep this distinct instruction under the oncologist.";
+  const priority = { title: "Long matched priority", why, action: `DIETITIAN: ${firstAction}\nONCOLOGIST: ${secondAction}`, evidenceIds: ["possible:toxicity:fixture"] };
+  const other = { title: "Ordinary matched priority", why: "Ordinary reason.", action: "DIETITIAN: Ordinary action.", evidenceIds: ["possible:toxicity:other"] };
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    for (const priorities of [[priority], [other, priority, other]]) {
+      const reportEditorial = approvedReportEditorialSchema.parse({ priorities });
+      const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+      try {
+        await page.emulateMedia({ media: "print" });
+        await page.setContent(await renderGeneratedReportHtml({ ...report,
+          reportSections: { ...report.reportSections!, drugClassRows: [] }, reportEditorial }, brand));
+        await page.evaluate(waitForApprovedReportMedia, undefined);
+        await page.evaluate(paginateApprovedReport, undefined);
+        const glance = page.locator('[data-report-title="At a Glance"]');
+        const details = glance.locator(".ar-priority-detail");
+        expect(await details.count()).toBeGreaterThan(1);
+        expect(await details.locator("h3").allTextContents()).toEqual(Array(await details.count()).fill(
+          `${priorities.length === 1 ? 1 : 2} · Long matched priority`));
+        const parts = await details.locator(".ar-priority-detail-part").evaluateAll(elements =>
+          elements.map(element => ({ owner: element.querySelector(".ar-chip")?.textContent ?? null,
+            content: element.querySelector(".ar-priority-detail-text")!.textContent })));
+        expect(parts.filter(part => part.owner === null).map(part => part.content).join("")).toBe(why);
+        expect(parts.filter(part => part.owner === "Dietitian").map(part => part.content).join("").trim()).toBe(firstAction);
+        expect(parts.filter(part => part.owner === "Oncologist").map(part => part.content).join("").trim()).toBe(secondAction);
+        expect(await glance.getByText("Ordinary action.", { exact: false }).count()).toBe(priorities.length - 1);
+        expect(await glance.locator(".ar-page-body").evaluateAll(bodies =>
+          bodies.every(body => body.scrollHeight <= body.clientHeight + 1))).toBe(true);
+        expect(Buffer.from((await page.pdf({ preferCSSPageSize: true })).subarray(0, 5)).toString()).toBe("%PDF-");
+      } finally { await page.close(); }
+    }
+  } finally { await browser.close(); }
+}, 30_000);
