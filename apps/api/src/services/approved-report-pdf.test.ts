@@ -269,16 +269,17 @@ test("Assess explains the missing six-month weight without using the one-month w
 
 test("the approved PDF displays individualised fluid guidance and a text-only pending supplement plan", async () => {
   const fluid = "Sodium and fluid advice is individualised and set with the oncologist or cardiologist.";
-  const reason = "Cancer type is needed to check product exceptions.";
-  const html = await renderGeneratedReportHtml({
+  const reason = "Cancer type is needed before a supplement plan can be suggested.";
+  const pending = {
     ...report,
     reportSections: {
       ...report.reportSections!,
       nutritionTargets: { ...report.reportSections!.nutritionTargets!, notes: [fluid] },
     },
     productPlans: [],
-    guidance: { sections: [{ id: "supplement-plan-withheld", kind: "product", title: "Supplement plan pending", text: reason }] },
-  }, brand);
+    guidance: { sections: [{ id: "supplement-plan-withheld", kind: "product" as const, title: "Supplement plan pending", text: reason }] },
+  };
+  const html = await renderGeneratedReportHtml(pending, brand);
   const assess = html.split('data-report-title="A. Assess"')[1]!.split('data-report-title=')[0]!;
   expect(assess).toContain(fluid);
   expect(assess).not.toContain(">Fluid</");
@@ -287,6 +288,9 @@ test("the approved PDF displays individualised fluid guidance and a text-only pe
   expect(supplements).toContain(reason);
   expect(supplements).not.toContain("EON Therapy phase map");
   expect(supplements).not.toContain("Daily quantity");
+  expect(supplements).not.toContain("Other supplements");
+  const pdf = await renderGeneratedReportPdf(pending, brand);
+  expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
 });
 
 test("Assess prints the saved BMI result and marks the approved cachexia band when weight is recorded", async () => {
