@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { calculateAssessmentBmi, calculateAssessmentWeightChange, type AssessmentScoreResult, type AssessmentScoreReviews, type FormAnswers, type FormField } from "@niq/application-contracts";
+import { calculateAssessmentBmi, type AssessmentScoreResult, type AssessmentScoreReviews, type FormAnswers, type FormField } from "@niq/application-contracts";
 import { assessmentFieldGroups } from "./AssessmentFields";
 import { TumourTypeIcon } from "./TumourTypeIcon";
 import { CancerTypeIcon } from "./CancerTypeIcon";
@@ -14,6 +14,7 @@ import { DietarySymptomIcon } from "./DietarySymptomIcon";
 import { formatGenderAnswer } from "./formatGenderAnswer";
 import { assessmentOptionLabel } from "./assessmentOptionLabel";
 import { AssessmentBmiCard } from "./AssessmentBmiCard";
+import { formatAssessmentWeightChange } from "./AssessmentWeightComparison";
 import { personalDetailIcons } from "./personalDetailIcons";
 
 const diseaseFields = new Set(["stage", "metastasis_site", "relapse_status"]);
@@ -50,10 +51,7 @@ function scoredAnswer(field: FormField, answers: FormAnswers, item?: AssessmentS
       return value === null ? "Not available" : value.toFixed(1);
     }
     if (field.id === "weight_loss") {
-      const previous = answers.previous_weight_kg;
-      const current = answers.current_weight_kg;
-      const value = typeof previous === "number" && typeof current === "number" ? calculateAssessmentWeightChange(previous, current) : null;
-      return value === null ? "Not available" : value === 0 ? "No change" : `${Math.abs(value).toFixed(1)}% ${value > 0 ? "loss" : "gain"}`;
+      return formatAssessmentWeightChange(answers.previous_weight_kg, answers.current_weight_kg, "kg") ?? "Not available";
     }
     return item?.status === "answered" ? "Calculated from assessment answers" : "Not available";
   }
@@ -89,7 +87,7 @@ export function AssessmentScoredAnswers({ fields, answers, components, derived, 
         const treatmentWithBothFollowUps = field.id === "treatment_status" && group.some(item => item.id === "palliative_status") && group.some(item => item.id === "palliative_timing");
         return <div key={field.id} data-score-field={field.id} className={`min-w-0 ${group.length === 1 || field.kind === "multi_select" || treatmentWithBothFollowUps ? "@min-[36rem]:col-span-2" : ""}`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">{FieldIcon && <FieldIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />}{field.label}</p>
+            <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">{FieldIcon && <FieldIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />}{field.id === "weight_loss" ? "Change over 1–2 months" : field.label}</p>
             {item && <p className="text-xs tabular-nums text-muted-foreground">{revised ? "NIQ " : ""}{points(item.points)}</p>}
           </div>
           {selected ? <div className="mt-2 flex flex-wrap gap-2">{(selected.length ? selected : ["__none__"]).map(optionId => {
@@ -106,6 +104,10 @@ export function AssessmentScoredAnswers({ fields, answers, components, derived, 
           {revised && reviewed?.reviewedPoints !== null && reviewed?.reviewedPoints !== undefined && <p className="mt-1 text-xs font-medium text-brand-ink">Reviewed {points(reviewed.reviewedPoints)}{reviewed.overridden ? " · Adjusted" : ""}</p>}
         </div>;
       })}
+      {group.some(field => field.id === "weight_six_months_kg") && <div className="min-w-0" data-score-field="weight_change_six_months">
+        <p className="text-sm font-medium text-foreground">Change over 6 months</p>
+        <p className="mt-1 text-sm">{formatAssessmentWeightChange(answers.weight_six_months_kg, answers.current_weight_kg, "kg") ?? "Not available"}</p>
+      </div>}
     </div>)}
   </div>;
 }

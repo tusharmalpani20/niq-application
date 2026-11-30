@@ -54,6 +54,37 @@ test("scored personal details show a readable gender label", () => {
   expect(gender?.textContent).toBe("GenderMale");
 });
 
+test("submitted weight changes describe both periods independently and keep points with the short-term change", () => {
+  const fields = [
+    { id: "weight_loss", label: "Weight loss/gain", kind: "calculated", owner: "scoring" },
+    { id: "previous_weight_kg", label: "Previous weight (1–2 months ago)", kind: "number", owner: "supporting", unit: "kg" },
+    { id: "weight_six_months_kg", label: "Weight 6 months ago", kind: "number", owner: "application", unit: "kg" },
+  ] satisfies FormField[];
+  const changes = (previous: number | null, sixMonthsAgo: number | null, points: number | null) => {
+    const answerMarkup = renderToStaticMarkup(<AssessmentScoredAnswers fields={fields}
+      answers={{ current_weight_kg: 60, previous_weight_kg: previous, weight_six_months_kg: sixMonthsAgo }}
+      components={[{ id: "weight_loss", sectionId: "dietary_details", label: "Weight loss/gain", points, status: previous === null ? "unanswered" : "answered" }]}
+      revised={false} />);
+    const document = new JSDOM(answerMarkup).window.document;
+    return {
+      shortTerm: document.querySelector('[data-score-field="weight_loss"]')?.textContent,
+      sixMonths: document.querySelector('[data-score-field="weight_change_six_months"]')?.textContent,
+    };
+  };
+  expect(changes(null, 65, null)).toEqual({
+    shortTerm: "Change over 1–2 months—Not available",
+    sixMonths: "Change over 6 months5 kg loss (7.7%)",
+  });
+  expect(changes(58, null, 0)).toEqual({
+    shortTerm: "Change over 1–2 months0 pts2 kg gain (3.4%)",
+    sixMonths: "Change over 6 monthsNot available",
+  });
+  expect(changes(60, 65, 0)).toEqual({
+    shortTerm: "Change over 1–2 months0 ptsNo weight change",
+    sixMonths: "Change over 6 months5 kg loss (7.7%)",
+  });
+});
+
 test("protein shows the returned adequacy and assigns points only to protein intake", () => {
   const fields = [
     { id: "dietary_intake", label: "Dietary intake change", kind: "select", owner: "supporting", options: [{ id: "dietary_intake_more_than_usual", label: "More than usual" }] },

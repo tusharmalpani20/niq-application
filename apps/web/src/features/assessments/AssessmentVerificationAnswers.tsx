@@ -1,11 +1,11 @@
-import { assessmentFieldError, calculateAssessmentWeightChange, isAssessmentFieldApplicable, type FormAnswers, type FormField } from "@niq/application-contracts";
+import { assessmentFieldError, isAssessmentFieldApplicable, type FormAnswers, type FormField } from "@niq/application-contracts";
 import type { LucideIcon } from "lucide-react";
 import { assessmentFieldGroups } from "./AssessmentFields";
 import { assessmentOptionIcon } from "./assessmentOptionIcon";
 import { formatGenderAnswer } from "./formatGenderAnswer";
 import { assessmentOptionLabel } from "./assessmentOptionLabel";
 import { AssessmentBmiCard } from "./AssessmentBmiCard";
-import { AssessmentWeightTrend, formatAssessmentWeight } from "./AssessmentWeightComparison";
+import { AssessmentWeightTrend, formatAssessmentWeight, formatAssessmentWeightChange } from "./AssessmentWeightComparison";
 import type { WeightUnit } from "./measurement-units";
 import { personalDetailIcons } from "./personalDetailIcons";
 
@@ -34,16 +34,6 @@ function AnswerItem({ field, answers, spanColumns = false, icon: Icon, weightUni
   </div>;
 }
 
-function weightChangeLabel(previous: FormAnswers[string] | undefined, current: FormAnswers[string] | undefined, unit: WeightUnit) {
-  if (typeof previous !== "number" || typeof current !== "number") return "Add both weights to see the change";
-  const change = calculateAssessmentWeightChange(previous, current);
-  if (change === null) return "Add both weights to see the change";
-  const difference = current - previous;
-  if (difference === 0) return "No weight change";
-  const amount = formatAssessmentWeight(Math.abs(difference), unit);
-  return `${amount} ${unit} ${difference > 0 ? "gain" : "loss"} (${Math.abs(change).toFixed(1)}%)`;
-}
-
 function DietaryAnswers({ fields, answers, weightUnit, assessmentDate }: { fields: FormField[]; answers: FormAnswers; weightUnit: WeightUnit; assessmentDate?: string }) {
   const visible = fields.filter(field => field.kind !== "calculated" && isAssessmentFieldApplicable(field, answers));
   const byId = new Map(visible.map(field => [field.id, field]));
@@ -66,8 +56,8 @@ function DietaryAnswers({ fields, answers, weightUnit, assessmentDate }: { field
         {previousWeight && <AnswerItem field={previousWeight} answers={answers} weightUnit={weightUnit} label={sixMonthWeight ? "Weight 1 month ago" : undefined} />}
         {sixMonthWeight && <AnswerItem field={sixMonthWeight} answers={answers} weightUnit={weightUnit} />}
         <div className={`min-w-0 space-y-1.5 ${sixMonthWeight ? "@min-[28rem]:col-span-2" : ""}`}><dt className="text-sm text-muted-foreground">Current weight</dt><dd className="text-sm font-medium">{typeof current === "number" && Number.isFinite(current) && current > 0 ? `${formatAssessmentWeight(current, weightUnit)} ${weightUnit}` : "Not answered"}<span className="block text-xs font-normal text-muted-foreground">From Personal details</span></dd></div>
-        <div className={`min-w-0 space-y-1.5 ${sixMonthWeight ? "" : "@min-[28rem]:col-span-2"}`}><dt className="text-sm text-muted-foreground">{sixMonthWeight ? "Change over 1 month" : "Change over 1–2 months"}</dt><dd className="text-sm font-semibold text-foreground">{weightChangeLabel(answers.previous_weight_kg, current, weightUnit)}</dd></div>
-        {sixMonthWeight && <div className="min-w-0 space-y-1.5"><dt className="text-sm text-muted-foreground">Change over 6 months</dt><dd className="text-sm font-semibold text-foreground">{weightChangeLabel(answers.weight_six_months_kg, current, weightUnit)}</dd></div>}
+        <div className={`min-w-0 space-y-1.5 ${sixMonthWeight ? "" : "@min-[28rem]:col-span-2"}`}><dt className="text-sm text-muted-foreground">{sixMonthWeight ? "Change over 1 month" : "Change over 1–2 months"}</dt><dd className="text-sm font-semibold text-foreground">{formatAssessmentWeightChange(answers.previous_weight_kg, current, weightUnit) ?? "Add both weights to see the change"}</dd></div>
+        {sixMonthWeight && <div className="min-w-0 space-y-1.5"><dt className="text-sm text-muted-foreground">Change over 6 months</dt><dd className="text-sm font-semibold text-foreground">{formatAssessmentWeightChange(answers.weight_six_months_kg, current, weightUnit) ?? "Add both weights to see the change"}</dd></div>}
       </dl>
       {sixMonthWeight && <AssessmentWeightTrend answers={answers} unit={weightUnit} assessmentDate={assessmentDate} />}
     </section>

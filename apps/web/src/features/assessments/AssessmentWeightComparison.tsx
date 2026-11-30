@@ -5,6 +5,16 @@ import { kgToPounds, type WeightUnit } from "./measurement-units";
 export const formatAssessmentWeight = (value: number, unit: WeightUnit) =>
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(unit === "lb" ? kgToPounds(value) : value);
 
+export function formatAssessmentWeightChange(previous: FormAnswers[string] | undefined, current: FormAnswers[string] | undefined, unit: WeightUnit) {
+  if (typeof previous !== "number" || typeof current !== "number") return null;
+  const change = calculateAssessmentWeightChange(previous, current);
+  if (change === null) return null;
+  const difference = current - previous;
+  if (difference === 0) return "No weight change";
+  const amount = formatAssessmentWeight(Math.abs(difference), unit);
+  return `${amount} ${unit} ${difference > 0 ? "gain" : "loss"} (${Math.abs(change).toFixed(1)}%)`;
+}
+
 function isValidWeight(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
