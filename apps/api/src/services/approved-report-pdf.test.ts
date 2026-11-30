@@ -260,7 +260,8 @@ test("Assess explains the missing six-month weight without using the one-month w
     metrics: report.metrics.filter(metric => metric.id !== "weight_six_months_kg"),
   }, brand);
   expect(html).toContain("Six-month weight was not recorded.");
-  expect(html).toContain("GLIM criteria check");
+  expect(html).toContain("The GLIM BMI check and cachexia staging require this weight.");
+  expect(html).not.toContain("GLIM criteria check");
   expect(html).toContain("1 mo earlier: 62 kg");
   expect(html).not.toContain('aria-label="Cachexia continuum:');
   expect(html).not.toContain("BMI criterion not met");
@@ -303,6 +304,51 @@ test("Assess prints the saved BMI result and marks the approved cachexia band wh
   expect(html).toContain("7.7% weight loss over six months");
   expect(html).toContain("Only the BMI criterion is evaluated here.");
   expect(html).not.toContain("Six-month weight was not recorded.");
+});
+
+test("Assess fits the interpretation on the same page as the chart, criteria and targets", async () => {
+  const interpretation = "The assessment records moderate nutrition risk and moderately nourished status. It also records normal appetite, reduced activity, acid reflux and recent mouth ulcers.";
+  const target = { perDay: { min: 1650, max: 1925 }, perKg: { min: 30, max: 35 } };
+  const html = await renderGeneratedReportHtml({
+    ...report, nutritionalStatus: "Moderately nourished",
+    clinicalFacts: [
+      { label: "Diagnosis", value: "Blood cancer / Leukaemia" },
+      { label: "Disease stage", value: "Locally Advanced (stage 3)" },
+      { label: "Reported symptoms", value: "Acidity / Reflux" },
+      { label: "Other conditions", value: "Hypertension" },
+    ],
+    narrative: { ...report.narrative, keyFindings: interpretation },
+    reportSections: {
+      ...report.reportSections!,
+      glimBmi: { bmi: 19, ageYears: 66, band: "moderate_low_bmi" },
+      cachexia: { band: "cachexia", lossPercent: 9.8 },
+      weightProjection: { horizonDays: 14, baselineWeightKg: 55, projectedWeightKg: 55, lossPercent: 0 },
+      nutritionTargets: { weightKg: 55, weightBasis: "actual", energy: target, fluid: target,
+        protein: { perDay: { min: 66, max: 82.5 }, perKg: { min: 1.2, max: 1.5 } },
+        notes: ["This is not applicable for fluid restriction patients."] },
+    },
+  }, brand);
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(html);
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const assess = page.locator('[data-report-title="A. Assess"]');
+    expect(await assess.count()).toBe(1);
+    expect(await assess.locator(".ar-callout p").textContent()).toBe(interpretation);
+    expect(await assess.locator(".ar-assessment-table tbody tr").count()).toBe(5);
+    expect(await assess.getByRole("row").filter({ hasText: "Reduced intake / assimilation" }).locator("td").allTextContents())
+      .toEqual(["Reduced intake / assimilation", "Acidity / Reflux", ""]);
+    expect(await assess.getByRole("row").filter({ hasText: "Inflammation / disease burden" }).locator("td").allTextContents())
+      .toEqual(["Inflammation / disease burden", "Blood cancer / Leukaemia · Locally Advanced (stage 3)", ""]);
+    expect(await assess.getByRole("row").filter({ hasText: "Reduced muscle mass" }).locator("td").last().textContent()).toBe("Not assessed");
+    expect(await assess.getByText("This is not applicable for fluid restriction patients.").count()).toBe(1);
+  } finally {
+    await browser.close();
+  }
 });
 
 test("the cycle map prints supplied actions with citations and retains the matching class detail", async () => {

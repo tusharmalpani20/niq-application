@@ -129,7 +129,7 @@
 .niq-approved-report .ar-chip-violet { color: #5b4a8a; background: #ece8f5; }
 .niq-approved-report .ar-chip-green { color: #2f8a57; background: #e5f3ea; }
 .niq-approved-report .ar-assessment-gap { background: #f2eef8; border-left: 3pt solid #5b4a8a; padding: 7pt 9pt; }
-.niq-approved-report .ar-assessment-table { --ar-row-pad: 4.5pt; }
+.niq-approved-report .ar-assessment-table { --ar-row-pad: 3pt; }
 .niq-approved-report .ar-assessment-table th:nth-child(2) { width: 39%; }
 .niq-approved-report .ar-assessment-note { margin-top: 5pt; }
 .niq-approved-report .ar-owner p { margin: 2pt 0 3.5pt; font-size: 7.4pt; line-height: 10pt; }

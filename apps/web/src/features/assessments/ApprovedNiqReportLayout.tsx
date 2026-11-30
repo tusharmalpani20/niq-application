@@ -332,13 +332,12 @@ function AssessmentSection({ report }: { report: GeneratedReport }) {
   const symptoms = clinicalFact(report, "Reported symptoms");
   const disease = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
   const glimRows = [
-    { label: "Six-month weight", finding: sixMonthWeight ? metricText(sixMonthWeight) : "—",
-      result: hasSixMonthWeight ? "Recorded" : "Not recorded", tone: hasSixMonthWeight ? "" : " ar-chip-violet" },
+    { label: "Six-month weight", finding: sixMonthWeight ? metricText(sixMonthWeight) : "—", result: "Recorded", tone: "" },
     { label: "Low BMI", finding: bmi ? `${bmi} kg/m²` : "—", result: glimBmi ? glimLabels[glimBmi.band] : "Not assessed",
       tone: glimBmi?.band === "not_low_bmi" ? " ar-chip-green" : glimBmi ? "" : " ar-chip-violet" },
     { label: "Reduced muscle mass", finding: "—", result: "Not assessed", tone: " ar-chip-violet" },
-    { label: "Reduced intake / assimilation", finding: symptoms || "—", result: symptoms ? "Context only" : "Not assessed", tone: " ar-chip-violet" },
-    { label: "Inflammation / disease burden", finding: disease || "—", result: disease ? "Context only" : "Not assessed", tone: " ar-chip-violet" },
+    { label: "Reduced intake / assimilation", finding: symptoms || "—", result: symptoms ? null : "Not assessed", tone: " ar-chip-violet" },
+    { label: "Inflammation / disease burden", finding: disease || "—", result: disease ? null : "Not assessed", tone: " ar-chip-violet" },
   ];
   const observations = [
     { label: "Nutritional status", value: report.nutritionalStatus },
@@ -357,16 +356,18 @@ function AssessmentSection({ report }: { report: GeneratedReport }) {
     </div>
     <div className="ar-two ar-flow-block">
       <div>
-        <h3 className="ar-h2">GLIM criteria check</h3>
-        <table className="ar-table ar-assessment-table" aria-label="GLIM criteria check">
-          <thead><tr><th scope="col">Criterion</th><th scope="col">Recorded finding</th><th scope="col">Result</th></tr></thead>
-          <tbody>
-            {glimRows.map(({ label, finding, result, tone }) => <tr key={label}>
-              <td className="ar-value">{label}</td><td>{finding}</td><td><span className={`ar-chip${tone}`}>{result}</span></td>
-            </tr>)}
-          </tbody>
-        </table>
-        <p className="ar-small ar-assessment-note">{glimBmi ? "Only the BMI criterion is evaluated here. " : ""}A full GLIM diagnosis requires clinical assessment.</p>
+        {hasSixMonthWeight && <>
+          <h3 className="ar-h2">GLIM criteria check</h3>
+          <table className="ar-table ar-assessment-table" aria-label="GLIM criteria check">
+            <thead><tr><th scope="col">Criterion</th><th scope="col">Recorded finding</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+              {glimRows.map(({ label, finding, result, tone }) => <tr key={label}>
+                <td className="ar-value">{label}</td><td>{finding}</td><td>{result && <span className={`ar-chip${tone}`}>{result}</span>}</td>
+              </tr>)}
+            </tbody>
+          </table>
+          <p className="ar-small ar-assessment-note">{glimBmi ? "Only the BMI criterion is evaluated here. " : ""}A full GLIM diagnosis requires clinical assessment.</p>
+        </>}
         {observations.map(({ label, value }) => <p className="ar-small ar-assessment-note" key={label}><b>{label}</b> · {value}</p>)}
       </div>
       {(report.reportSections?.weightProjection || report.weightHistory.length >= 2 || assessedMetric(report, "previous_weight_kg") || assessedMetric(report, "weight_six_months_kg")) && <div>
