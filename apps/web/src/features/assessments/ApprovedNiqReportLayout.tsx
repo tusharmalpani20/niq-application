@@ -5,6 +5,7 @@ import { ApprovedReportFoodGuide } from "./ApprovedReportFoodGuide";
 import { ReportIcon, sectionArt, type ApprovedIllustration } from "./approved-report-art";
 import { CachexiaContinuum, PhaseTimeline, ScoreGauge, WeightTrajectory } from "./approved-report-charts";
 import { approvedReportBibliography, supplementCitationId, type ReportBibliography } from "./approved-report-references";
+import { compatibleRuleFoodExamples } from "./approved-report-diet";
 import { metricText, productBenefits, reportAge, reportDate, reportProductCatalogEntry, weightChange } from "./generated-report-format";
 import { formatGenderAnswer } from "./formatGenderAnswer";
 import { kgToPounds } from "./measurement-units";
@@ -172,6 +173,25 @@ function priorityIcon(title: string): ApprovedIllustration {
   return "diagnosis";
 }
 
+function OwnerChip({ owner }: { owner: string }) {
+  const tone = /patient|caregiver/i.test(owner) ? " ar-chip-violet" : /dietitian/i.test(owner) ? " ar-chip-green" : "";
+  return <span className={`ar-chip${tone}`}>{owner}</span>;
+}
+
+const ruleOwnerLine = /^(oncologist|dietitian|clinician|nurse|cardiologist|nephrologist|patient(?: or caregiver)?|caregiver)\s*:\s*(\S.*)$/iu;
+
+function RulePriorityActions({ action }: { action: string }) {
+  return <div className="ar-rule-owner ar-rule-priority-text">
+    {action.split(/\r?\n/u).map((line, index) => {
+      const matched = ruleOwnerLine.exec(line.trimStart());
+      if (!matched) return <div key={index}>{line.trim() ? line : null}</div>;
+      const [, role, text] = matched;
+      const owner = role!.charAt(0).toUpperCase() + role!.slice(1).toLowerCase();
+      return <div key={index}><OwnerChip owner={owner}/>{" "}{text}</div>;
+    })}
+  </div>;
+}
+
 function AtAGlance({ report, organizationName, completion }: { report: GeneratedReport; organizationName: string; completion: number | null }) {
   const age = reportAge(report.patient.dateOfBirth, report.assessment.completedAt);
   const diet = clinicalFact(report, "Diet Preference");
@@ -182,7 +202,11 @@ function AtAGlance({ report, organizationName, completion }: { report: Generated
   const diagnosis = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
   const conditions = clinicalFact(report, "Other conditions");
   const targets = report.reportSections?.nutritionTargets;
-  const priorities = report.reportEditorial?.priorities ?? [];
+  const priorities = (report.reportEditorial?.priorities ?? []).flatMap(priority => {
+    const action = compatibleRuleFoodExamples(priority.action, diet);
+    return action.trim() ? [{ ...priority, action }] : [];
+  });
+  const rulePriorities = priorities.length > 0 && priorities.every(row => !row.owner);
   const issuedAt = report.approvedAt ?? report.generatedAt;
   const coverOrganization = report.assessment.facilityName || organizationName;
   return <>
@@ -204,16 +228,19 @@ function AtAGlance({ report, organizationName, completion }: { report: Generated
       {targets && <><TargetTile targets={targets} name="energy" summarize/><TargetTile targets={targets} name="protein" summarize/></>}
     </div>
     {!!priorities.length && <div className="ar-flow-block">
-      <h3 className="ar-h2">{priorities.length === 5 ? "The five things that matter this cycle" : "Priorities for this assessment"}</h3>
-      <table className="ar-table ar-priority-table ar-first-col">
-        <colgroup><col style={{ width: "6.2%" }}/><col style={{ width: "21.7%" }}/><col style={{ width: "47.8%" }}/><col style={{ width: "24.3%" }}/></colgroup>
-        <thead><tr><th aria-hidden="true"/><th>Priority</th><th>Why it matters for this patient</th><th>Action owner</th></tr></thead>
+      <h3 className="ar-h2">{rulePriorities ? "Matched treatment priorities"
+        : priorities.length === 5 ? "The five things that matter this cycle" : "Priorities for this assessment"}</h3>
+      <table className={`ar-table ar-priority-table ar-first-col${rulePriorities ? " ar-rule-priority-table" : ""}`}>
+        <colgroup><col style={{ width: "6.2%" }}/><col style={{ width: rulePriorities ? "20%" : "21.7%" }}/><col style={{ width: rulePriorities ? "30%" : "47.8%" }}/><col/></colgroup>
+        <thead><tr><th aria-hidden="true"/><th>{rulePriorities ? "Possible effect" : "Priority"}</th><th>Why it matters for this patient</th><th>Action owner</th></tr></thead>
         <tbody>{priorities.map(({ title, why, action, owner }, index) => <tr key={index}>
           <td><ReportIcon name={priorityIcon(title)}/></td>
           <td><b className="ar-value">{index + 1} · {title}</b></td>
-          <td><Narrative text={why}/></td>
-          <td className="ar-owner"><span className={`ar-chip${/patient|caregiver/i.test(owner) ? " ar-chip-violet" : /dietitian/i.test(owner) ? " ar-chip-green" : ""}`}>{owner}</span>
-            <p><Narrative text={action}/></p></td>
+          <td>{owner ? <Narrative text={why}/> : <span className="ar-rule-priority-text">{why}</span>}</td>
+          <td className="ar-owner">{owner ? <>
+            <OwnerChip owner={owner}/>
+            <p><Narrative text={action}/></p>
+          </> : <RulePriorityActions action={action}/>}</td>
         </tr>)}</tbody>
       </table>
     </div>}
@@ -503,24 +530,14 @@ function reckonerManagementText(effect: string, text: string) {
   }, []).join("\n");
 }
 
-function withoutEggExamples(text: string) {
-  return text.replace(/([ \t]?)\(([^()\r\n]+)\)/gu, (original, space: string, list: string) => {
-    const items = list.split(",");
-    const compatible = items.filter(item => !/^eggs?$/iu.test(item.trim()));
-    if (compatible.length === items.length) return original;
-    return compatible.length ? `${space}(${compatible.join(",").trim()})` : "";
-  });
-}
-
-function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasEnergyTarget: boolean, omitEggs: boolean) {
-  const intervention = omitEggs ? withoutEggExamples(row.intervention) : row.intervention;
+function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasEnergyTarget: boolean, diet: string | undefined) {
+  const intervention = compatibleRuleFoodExamples(row.intervention, diet);
   const targetLine = row.classId === null && /^Reduced intake\s*·\s*weight loss$/iu.test(row.effect)
     ? /^([ \t]*•[ \t]*)?Energy about [^\r\n]+? kcal\/kg\/day and protein [^\r\n]+? g\/kg\/day, with (a protein source at each meal[^\r\n]*)$/imu.exec(intervention)
     : null;
   if (!targetLine) {
     if (!chosen) return reckonerManagementText(row.effect, intervention);
-    const summary = chosen.join("\n");
-    return reckonerManagementText(row.effect, omitEggs ? withoutEggExamples(summary) : summary);
+    return reckonerManagementText(row.effect, compatibleRuleFoodExamples(chosen.join("\n"), diet));
   }
 
   // Keep this rule's full instructions and use Assess as the single source for numeric targets.
@@ -536,7 +553,7 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
 }) {
   const rows = report.reportSections?.drugClassRows ?? [];
   const hasEnergyTarget = Boolean(report.reportSections?.nutritionTargets?.energy);
-  const omitEggs = /^(?:vegetarian|jain)$/iu.test(clinicalFact(report, "Diet Preference")?.trim() ?? "");
+  const diet = clinicalFact(report, "Diet Preference");
   const needsTextureReview = report.reportEditorial?.foodGuide?.careNotes?.some(note => note.sourceId === "assessment_swallowing") ||
     /\b(?:dysphagia|difficulty swallowing|swallowing difficulty)\b/iu.test(clinicalFact(report, "Reported symptoms") ?? "");
   const concise = new Map(report.reportEditorial?.clinicianManagement?.map(entry => [entry.rowId, entry.lines]));
@@ -582,7 +599,7 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
             <td><b className="ar-value">{row.effect}</b></td>
             <td><RiskDots count={row.riskDots}/></td>
             <td className="ar-table-lines">
-              {reckonerManagement(row, lines, hasEnergyTarget, omitEggs)}
+              {reckonerManagement(row, lines, hasEnergyTarget, diet)}
               {/* The reference reckoner omits this block. The saved rules still carry the owner details.
               {row.actionOwner && <span className="ar-cell-detail ar-table-lines"><b>Action owner</b>{lines && owners.length ? ` · ${owners.join(" · ")}` : <><br/>{row.actionOwner}</>}</span>}
               */}

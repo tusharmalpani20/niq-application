@@ -190,6 +190,70 @@ test("approved report icons follow their labels and fit at preview zoom", async 
   } finally { await browser.close(); }
 }, 30_000);
 
+test("At a Glance shows explicit owner chips and retains complete rule actions and qualifiers", async () => {
+  const action = "MUCOSITIS · SORE MOUTH\nONCOLOGIST: Optimise the treatment plan if symptoms worsen.\nDIETITIAN: Review meal texture as tolerated.\nFollow local protocol.";
+  const reportEditorial = approvedReportEditorialSchema.parse({
+    priorities: [{ title: "Mouth discomfort", why: "Makes eating harder.", action, evidenceIds: ["possible:toxicity:test"] }],
+  });
+  const html = await renderGeneratedReportHtml({ ...report, reportEditorial }, brand);
+  const glance = html.split('data-report-title="At a Glance"')[1]!.split('data-report-title="Vital IQ"')[0]!;
+  expect(glance).toContain("Possible effect");
+  expect(glance).toContain("MUCOSITIS · SORE MOUTH");
+  expect(glance).toContain('<span class="ar-chip">Oncologist</span> Optimise the treatment plan if symptoms worsen.');
+  expect(glance).toContain('<span class="ar-chip ar-chip-green">Dietitian</span> Review meal texture as tolerated.');
+  expect(glance).toContain("Follow local protocol.");
+  expect(glance.match(/class="ar-chip[^"]*"/g)).toHaveLength(2);
+  expect(glance).not.toContain("Patient and care team");
+});
+
+test("rule examples suit the recorded diet in At a Glance and the clinician reckoner", async () => {
+  const action = "DIETITIAN: Use plastic cutlery for metallic taste; egg, paneer, curd, dals.\nONCOLOGIST: Review persistent symptoms.";
+  const sources = [
+    "• Vitamin B12 food sources: eggs, milk, curd.",
+    "• Include iron-rich foods such as leafy greens, legumes and eggs to support dietary iron intake.",
+    "• Use iron sources (eggs, meat/fish if eaten, dal, leafy greens) plus vitamin C.",
+    "• Avoid these foods: raw fish and eggs. Try rice, fish, dal.",
+    "• Include eggs, fish and dal as tolerated.",
+    "• Include eggs and fish. Review intake at the next visit.",
+    "• Include eggs.",
+    "• Include fish as tolerated.",
+  ].join("\n");
+  const draw = async (diet?: string) => renderGeneratedReportHtml({
+    ...report,
+    clinicalFacts: diet ? [{ label: "Diet Preference", value: diet }] : [],
+    reportEditorial: { priorities: [{ title: "Taste change", why: "Changes appetite.", action, evidenceIds: ["example"] }] },
+    reportSections: { ...report.reportSections!, drugClassRows: [{ ...longRows[0]!, intervention: sources }] },
+  }, brand);
+
+  for (const diet of ["Vegetarian", "Jain"]) {
+    const pdfHtml = await draw(diet);
+    const glance = pdfHtml.split('data-report-title="At a Glance"')[1]!.split('data-report-title="Vital IQ"')[0]!;
+    const reckoner = pdfHtml.split('<table class="ar-table ar-clinician-table"')[1]!.split("</table>")[0]!;
+    expect(glance).toContain("Use plastic cutlery for metallic taste; paneer, curd, dals.");
+    expect(glance).toContain("Review persistent symptoms.");
+    expect(reckoner).toContain("Vitamin B12 food sources: milk, curd.");
+    expect(reckoner).toContain("leafy greens, legumes to support dietary iron intake.");
+    expect(reckoner).toContain("(dal, leafy greens) plus vitamin C.");
+    expect(reckoner).toContain("Avoid these foods: raw fish and eggs.");
+    expect(reckoner).toContain("Try rice, dal.");
+    expect(reckoner).toContain("Include dal as tolerated.");
+    expect(reckoner).toContain("Review intake at the next visit.");
+    expect(reckoner).not.toMatch(/\bInclude (?:eggs?|fish)\b/iu);
+    expect(reckoner).toContain(longRows[0]!.escalation);
+  }
+  const eggetarian = await draw("Eggetarian");
+  expect(eggetarian).toContain("metallic taste; egg, paneer");
+  expect(eggetarian).toContain("(eggs, dal, leafy greens) plus vitamin C.");
+  expect(eggetarian).toContain("Include eggs and dal as tolerated.");
+  expect(eggetarian).toContain("Include eggs.");
+  expect(eggetarian).not.toContain("Include eggs and fish.");
+  for (const diet of ["Non-vegetarian", undefined]) {
+    const unrestricted = await draw(diet);
+    expect(unrestricted).toContain("metallic taste; egg, paneer");
+    expect(unrestricted).toContain("(eggs, meat/fish if eaten, dal, leafy greens)");
+  }
+});
+
 test("Assess explains the missing six-month weight without using the one-month weight for GLIM or cachexia", async () => {
   const html = await renderGeneratedReportHtml({
     ...report,

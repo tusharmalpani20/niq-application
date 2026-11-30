@@ -148,7 +148,9 @@ export const approvedReportSectionsSchema = z.object({
 export const approvedReportEditorialSchema = z.object({
   headline: label.optional(),
   priorities: z.array(z.object({
-    title: label, why: label, action: label, owner: label,
+    // Rule-backed entries keep the role and its action together. Older reports
+    // already issued with a separate owner label continue to display it.
+    title: label, why: text.min(1), action: text.min(1), owner: label.optional(),
     evidenceIds: z.array(id).min(1).max(20),
   })).max(5),
   clinicianManagement: z.array(z.object({
