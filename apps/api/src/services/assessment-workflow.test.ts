@@ -17,7 +17,9 @@ function questionnaire(){
  const fields=sections.flatMap(s=>s.fields);
  for(const[id,values]of Object.entries({stage:["stage_metastatic"],treatment_status:["treatment_status_newly_diagnosed","treatment_status_palliative_care"],cancer_surgical_status:["cancer_surgical_status_done","cancer_surgical_status_planned"],current_cancer_treatment:["current_cancer_treatment_yes","current_cancer_treatment_chemotherapy"],co_morbidities:["co_morbidities_yes","co_morbidities_kidney_disease"]}))fields.find(f=>f.id===id)!.options=values.map(id=>({id,label:id,help:""}));
  for(const[id,dependencies]of Object.entries({treatment_status:["palliative_status","palliative_timing"],previous_surgeries:["previous_surgery_count"],weight_loss:["previous_weight_kg","current_weight_kg"],protein_intake:["dietary_intake"]}))fields.find(f=>f.id===id)!.dependencies=dependencies;
- return{formatVersion:2,profile:"NIQ_FINAL_ASSESSMENT",sections,supportingInputs:["palliative_status","palliative_timing","previous_surgery_count","previous_weight_kg","current_weight_kg","dietary_intake"].map(id=>({id,label:id,kind:id.includes("weight")||id.endsWith("count")?"number":"select",required:false,options:[{id:"post_treatment",label:"Post treatment",help:""}]}))};
+ fields.find(field=>field.id==="treatment_status")!.options.push({id:"treatment_status_under_treatment",label:"Under Treatment",help:""});
+ const drugClassConfig={classes:[{id:"taxanes",label:"Taxanes"}],suggestions:[{cancerTypeId:null,treatmentTypeId:"current_cancer_treatment_chemotherapy",classId:"taxanes"}]};
+ return{formatVersion:2,profile:"NIQ_FINAL_ASSESSMENT",sections,drugClassConfig,supportingInputs:["palliative_status","palliative_timing","previous_surgery_count","previous_weight_kg","current_weight_kg","dietary_intake"].map(id=>({id,label:id,kind:id.includes("weight")||id.endsWith("count")?"number":"select",required:false,options:[{id:"post_treatment",label:"Post treatment",help:""}]}))};
 }
 const faceScanOrganizationInfo = {
  organization: {id:"01J00000000000000000000001",name:"Fixture",status:"ACTIVE"},
@@ -142,6 +144,21 @@ describe.skipIf(!process.env.ASSESSMENT_TEST_DATABASE_URL)("assessment PostgreSQ
    expect(record.answers.metastasis_other).toBeUndefined();
    // Restore the optional parent before the submission lifecycle checks below.
    await service.save(actor,org,id,{revision:record.revision,answers:{...record.answers,stage:null}},context);
+ });
+ test("saving Newly Diagnosed permanently clears current-treatment answers from the draft", async()=>{
+   let record=await service.read(actor,org,id);
+   const treatment={current_cancer_treatment:["current_cancer_treatment_chemotherapy"],drug_classes:["taxanes"],treatment_cycle_number:"2",chemotherapy_cycle_days:"21"};
+   record=await service.save(actor,org,id,{revision:record.revision,answers:{...record.answers,...treatment,treatment_status:"treatment_status_under_treatment"}},context);
+   expect(record.answers).toMatchObject(treatment);
+   record=await service.save(actor,org,id,{revision:record.revision,answers:{...record.answers,treatment_status:"treatment_status_newly_diagnosed"}},context);
+   expect(record.answers.treatment_status).toBe("treatment_status_newly_diagnosed");
+   const persisted=await db.select({key:tables.assessmentAnswers.questionKey}).from(tables.assessmentAnswers).where(eq(tables.assessmentAnswers.assessmentId,id));
+   record=await service.save(actor,org,id,{revision:record.revision,answers:{...record.answers,treatment_status:null}},context);
+   const reopened=await service.read(actor,org,id);
+   for(const key of Object.keys(treatment)){
+     expect(persisted.some(answer=>answer.key===key)).toBe(false);
+     expect(reopened.answers[key]).toBeUndefined();
+   }
  });
  test("report digest validation successful replay and download",async()=>{let record=await service.read(actor,org,id);record=await service.reports.edit(actor,org,id,{revision:record.revision,label:"Report",purpose:"Baseline",datePrecision:"MONTH",year:2026,month:9,day:null},context);const report=record.reports[0]!,bytes=new TextEncoder().encode("%PDF-1.7\nfixture");const input={revision:record.revision,uploadKey:"upload-key-at-least-16",filename:"report.pdf",mediaType:"application/pdf" as const,size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),body:new Response(bytes).body!};record=await service.reports.upload(actor,org,id,report.id,input,context);expect(record.reports[0]!.files[0]!.status).toBe("READY");expect((await service.reports.upload(actor,org,id,report.id,{...input,body:new Response(bytes).body!},context)).revision).toBe(record.revision);await expect(service.reports.upload(actor,org,id,report.id,{...input,sha256:"0".repeat(64),body:new Response(bytes).body!},context)).rejects.toMatchObject({code:"CONFLICT"});const file=await service.reports.download(actor,org,id,report.id,record.reports[0]!.files[0]!.id);expect(await new Response(file.stream).text()).toContain("fixture");});
  test("pending upload blocks submission; cancellation fences late completion",async()=>{
