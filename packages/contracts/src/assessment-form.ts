@@ -2,17 +2,18 @@ import { z } from "zod";
 import { cancerTypeOptions } from "./assessment-form-options";
 
 export const ASSESSMENT_ANSWER_TEXT_LIMIT = 2000;
-export const ASSESSMENT_FORM_VERSION = "niq-final-overlay-v4";
+export const ASSESSMENT_FORM_VERSION = "niq-final-overlay-v5";
 export const OTHER_DRUG_CLASS_ID = "other";
 const chemotherapy = "current_cancer_treatment_chemotherapy";
 const otherTreatment = "current_cancer_treatment_other";
+const currentTreatmentAllowed = { fieldId: "treatment_status", notEquals: "treatment_status_newly_diagnosed" };
 const kidneyDisease = "co_morbidities_kidney_disease";
 export type FormAnswer = string | number | string[] | null;
 export type FormAnswers = Record<string, FormAnswer>;
 export type FormField = {
   id: string; label: string; kind: "text" | "number" | "date" | "select" | "multi_select" | "calculated";
   required: boolean; owner: "application" | "scoring" | "supporting" | "context"; source: string;
-  options?: Array<{ id: string; label: string }>; visibleWhen?: Array<{ fieldId: string; equals?: string; includes?: string; nonEmpty?: true }>;
+  options?: Array<{ id: string; label: string }>; visibleWhen?: Array<{ fieldId: string; equals?: string; notEquals?: string; includes?: string; includesAny?: string[]; nonEmpty?: true }>;
   min?: number; exclusiveMin?: boolean; integer?: boolean; readOnly?: boolean; unit?: string;
 };
 /** Display correction only: identifiers and scoring inputs remain unchanged. */
@@ -30,17 +31,35 @@ export type DrugClassSuggestion = { cancerTypeId: string | null; treatmentTypeId
 export type AssessmentFormManifest = { version: string; preConditioningStartPolicy?: "date_window" | "relative_guidance"; sections: Array<{ id: string; title: string; fields: FormField[] }>; drugClassSuggestions?: DrugClassSuggestion[] };
 const withOtherDrugClass = (options: Array<{ id: string; label: string }>) =>
   options.some(option => option.id === OTHER_DRUG_CLASS_ID) ? options : [...options, { id: OTHER_DRUG_CLASS_ID, label: "Other" }];
-/** Suggestions narrow the initial menu; a clinician can still search every configured class. */
-export function suggestedDrugClassIds(manifest: AssessmentFormManifest, answers: FormAnswers): string[] | undefined {
-  const cancer = answers.cancer_type;
+/** The published catalogue stores cancer suggestions. The picker uses their union by treatment. */
+export function treatmentDrugClassIds(manifest: AssessmentFormManifest, answers: FormAnswers): string[] {
   const treatments = answers.current_cancer_treatment;
-  if (cancer === "cancer_other" || !Array.isArray(treatments) || typeof cancer !== "string" || treatments.includes(otherTreatment)) return undefined;
-  const suggestions = manifest.drugClassSuggestions ?? [];
-  const matched = [...new Set(treatments.flatMap(treatment => {
-    const specific = suggestions.filter(item => item.treatmentTypeId === treatment && item.cancerTypeId === cancer);
-    return (specific.length ? specific : suggestions.filter(item => item.treatmentTypeId === treatment && item.cancerTypeId === null)).map(item => item.classId);
-  }))];
-  return matched.length ? matched : undefined;
+  if (!Array.isArray(treatments)) return [];
+  return [...new Set((manifest.drugClassSuggestions ?? [])
+    .filter(mapping => mapping.treatmentTypeId !== otherTreatment && treatments.includes(mapping.treatmentTypeId))
+    .map(mapping => mapping.classId))];
+}
+
+function applyTreatmentFieldRules(manifest: AssessmentFormManifest): AssessmentFormManifest {
+  const mappedTreatments = [...new Set((manifest.drugClassSuggestions ?? [])
+    .filter(mapping => mapping.treatmentTypeId !== otherTreatment && mapping.classId !== OTHER_DRUG_CLASS_ID)
+    .map(mapping => mapping.treatmentTypeId))];
+  return { ...manifest, version: ASSESSMENT_FORM_VERSION, sections: manifest.sections.map(section => section.id === "treatment" ? {
+    ...section, fields: section.fields.map(field => {
+      switch (field.id) {
+        case "current_cancer_treatment":
+        case "treatment_cycle_number":
+        case "treatment_cycle_frequency":
+          return { ...field, visibleWhen: [currentTreatmentAllowed] };
+        case "chemotherapy_cycle_days":
+          return { ...field, visibleWhen: [{ fieldId: "current_cancer_treatment", includes: chemotherapy }, currentTreatmentAllowed] };
+        case "drug_classes":
+          return { ...field, visibleWhen: [{ fieldId: "current_cancer_treatment", includesAny: mappedTreatments }, currentTreatmentAllowed] };
+        default:
+          return field;
+      }
+    }),
+  } : section) };
 }
 const option = z.object({ id: z.string().min(1), label: z.string().min(1) });
 export const publicAssessmentQuestionnaireSchema = z.object({
@@ -130,9 +149,7 @@ export function buildAssessmentForm(input: unknown): AssessmentFormManifest {
     const treatments = section("treatment").fields.find(field => field.id === "current_cancer_treatment")?.options ?? [];
     const classIds = new Set(classes.map(item => item.id));
     if (classIds.size !== classes.length || suggestions.some(item => !classIds.has(item.classId) || !treatments.some(option => option.id === item.treatmentTypeId) || (item.cancerTypeId !== null && !cancerTypeOptions.some(option => option.id === item.cancerTypeId)))) throw new Error("Invalid drug class configuration");
-    add("treatment", app("drug_classes", "Drug classes", "multi_select", "RULE_DRUG_CLASSES", {
-      options: withOtherDrugClass(classes), visibleWhen: [{ fieldId: "cancer_type", nonEmpty: true }, { fieldId: "current_cancer_treatment", nonEmpty: true }],
-    }));
+    add("treatment", app("drug_classes", "Drug classes", "multi_select", "RULE_DRUG_CLASSES", { options: withOtherDrugClass(classes) }));
   }
   const treatments = section("treatment").fields.find(field => field.id === "current_cancer_treatment")!;
   treatments.options = treatments.options?.filter(option => option.id !== otherTreatment);
@@ -192,25 +209,23 @@ export function buildAssessmentForm(input: unknown): AssessmentFormManifest {
     const position = (field: FormField) => applicationFieldPositions[field.id] ?? Number(field.source.match(/\d+/)?.[0]);
     return position(a) - position(b);
   });
-  return { version: ASSESSMENT_FORM_VERSION, sections, ...(remote.preConditioningStartPolicy ? { preConditioningStartPolicy: remote.preConditioningStartPolicy } : {}), ...(remote.drugClassConfig ? { drugClassSuggestions: remote.drugClassConfig.suggestions.filter(item => item.treatmentTypeId !== otherTreatment) } : {}) };
+  return applyTreatmentFieldRules({ version: ASSESSMENT_FORM_VERSION, sections, ...(remote.preConditioningStartPolicy ? { preConditioningStartPolicy: remote.preConditioningStartPolicy } : {}), ...(remote.drugClassConfig ? { drugClassSuggestions: remote.drugClassConfig.suggestions.filter(item => item.treatmentTypeId !== otherTreatment) } : {}) });
 }
 
-/** Apply the new conditional requirement to open drafts without changing submitted snapshots. */
+/** Apply current form behavior to open drafts without changing submitted snapshots. */
 export function upgradeDraftAssessmentForm(manifest: AssessmentFormManifest): AssessmentFormManifest {
   manifest = assessmentFormDisplayLabels(manifest);
   const hasLegacyVersion = manifest.version === "niq-final-overlay-v1";
   const drugClass = manifest.sections.flatMap(section => section.fields).find(field => field.id === "drug_classes");
-  if (!hasLegacyVersion && (!drugClass || drugClass.options?.some(option => option.id === OTHER_DRUG_CLASS_ID))) return manifest;
-  return {
-    ...manifest,
-    version: hasLegacyVersion ? "niq-final-overlay-v2" : manifest.version,
-    sections: manifest.sections.map(section => ({
+  if (hasLegacyVersion || (drugClass && !drugClass.options?.some(option => option.id === OTHER_DRUG_CLASS_ID))) {
+    manifest = { ...manifest, sections: manifest.sections.map(section => ({
       ...section,
       fields: section.fields.map(field => {
         if (field.id === "drug_classes") return { ...field, options: withOtherDrugClass(field.options ?? []) };
         if (hasLegacyVersion && field.id === "metastasis_site") return { ...field, required: true };
         return field;
       }),
-    })),
-  };
+    })) };
+  }
+  return /^niq-final-overlay-v[1-4]$/u.test(manifest.version) ? applyTreatmentFieldRules(manifest) : manifest;
 }

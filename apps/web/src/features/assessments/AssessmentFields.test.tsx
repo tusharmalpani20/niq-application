@@ -58,6 +58,24 @@ test("conditional details remain in the parent question group", () => {
   const detail = { ...field, id: "detail", visibleWhen: [{ fieldId: "stage", equals: "metastatic" }, { fieldId: "site", equals: "other" }] };
   expect(assessmentFieldGroups([parent, site, detail], { stage: "metastatic", site: "other" }).map(group => group.map(item => item.id))).toEqual([["stage", "site", "detail"]]);
 });
+test("the treatment-based drug class picker keeps its original position in Treatment", () => {
+  const chemo = "current_cancer_treatment_chemotherapy";
+  const answers = { cancer_type: "cancer_2", treatment_status: "treatment_status_under_treatment", current_cancer_treatment: [chemo] };
+  const status = { ...field, id: "treatment_status", kind: "select" as const };
+  const surgery = { ...field, id: "cancer_surgical_status", kind: "select" as const };
+  const treatment = { ...field, id: "current_cancer_treatment" };
+  const drugClasses = { ...field, id: "drug_classes", visibleWhen: [{ fieldId: "cancer_type", nonEmpty: true as const }, { fieldId: treatment.id, nonEmpty: true as const }] };
+  const number = { ...field, id: "treatment_cycle_number", kind: "text" as const };
+  const length = { ...field, id: "chemotherapy_cycle_days", kind: "select" as const, visibleWhen: [{ fieldId: treatment.id, includes: chemo }] };
+  const medications = { ...field, id: "current_medications" };
+  const oldFields = [status, surgery, treatment, drugClasses, number, length, medications];
+  const restriction = { fieldId: status.id, notEquals: "treatment_status_newly_diagnosed" };
+  const newFields = [status, surgery, { ...treatment, visibleWhen: [restriction] },
+    { ...drugClasses, visibleWhen: [{ fieldId: treatment.id, includesAny: [chemo] }, restriction] },
+    { ...number, visibleWhen: [restriction] }, { ...length, visibleWhen: [...length.visibleWhen, restriction] }, medications];
+  const groupIds = (fields: FormField[]) => assessmentFieldGroups(fields, answers).map(group => group.map(item => item.id));
+  expect(groupIds(newFields)).toEqual(groupIds(oldFields));
+});
 test("None is removable and weight uses a bounded numeric input", () => {
   expect(render([{ ...field, id: "co_morbidities" }], { co_morbidities: [] })).toContain('aria-label="Remove None from Symptoms"');
   const html = render([{ ...field, id: "previous_weight_kg", kind: "number", min: 0, exclusiveMin: true }]);

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { clearInactiveAssessmentAnswers, getEffectiveAssessmentAnswers, getScoringAssessmentAnswers, isAssessmentFieldApplicable, validateAssessmentAnswers } from "./assessment-form-validation";
-import { OTHER_DRUG_CLASS_ID, assessmentFormDisplayLabels, buildAssessmentForm, upgradeDraftAssessmentForm } from "./assessment-form";
+import { ASSESSMENT_FORM_VERSION, OTHER_DRUG_CLASS_ID, assessmentFormDisplayLabels, buildAssessmentForm, upgradeDraftAssessmentForm } from "./assessment-form";
 function fixture() {
   const field = (id: string, type: string) => ({ id, type, label: id, options: type === "calculated" || type === "derived" ? [] : [{ id: `${id}_yes`, label: "Yes" }], dependencies: [] as string[] });
   const q = { formatVersion: 2, profile: "NIQ_FINAL_ASSESSMENT", sections: [
@@ -134,7 +134,7 @@ test("existing drafts gain the conditional metastasis requirement without changi
   expect(validateAssessmentAnswers(upgraded, { stage: "stage_metastatic" }, { requireComplete: true }).metastasis_site).toBe("Required");
   expect(validateAssessmentAnswers(upgraded, { stage: "stage_metastatic" }).metastasis_site).toBeUndefined();
   expect(validateAssessmentAnswers(upgraded, { stage: null }, { requireComplete: true }).metastasis_site).toBeUndefined();
-  expect(upgraded.version).toBe("niq-final-overlay-v2");
+  expect(upgraded.version).toBe(ASSESSMENT_FORM_VERSION);
   expect(upgradeDraftAssessmentForm(upgraded)).toBe(upgraded);
   expect(legacy.sections.flatMap(section => section.fields).find(field => field.id === "metastasis_site")?.required).toBe(false);
 });

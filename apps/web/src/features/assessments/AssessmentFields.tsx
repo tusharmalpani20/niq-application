@@ -1,5 +1,5 @@
 import { AssessmentDateInput } from "./AssessmentDateInput";
-import { ASSESSMENT_ANSWER_TEXT_LIMIT, OTHER_DRUG_CLASS_ID, calculateAssessmentWeightChange, isAssessmentFieldApplicable, suggestedDrugClassIds, type AssessmentFormManifest, type FormAnswer, type FormAnswers, type FormField } from "@niq/application-contracts";
+import { ASSESSMENT_ANSWER_TEXT_LIMIT, OTHER_DRUG_CLASS_ID, calculateAssessmentWeightChange, isAssessmentFieldApplicable, treatmentDrugClassIds, type AssessmentFormManifest, type FormAnswer, type FormAnswers, type FormField } from "@niq/application-contracts";
 import { AssessmentWeightComparison } from "./AssessmentWeightComparison";
 import { AssessmentBmiCard } from "./AssessmentBmiCard";
 import { Tooltip, TooltipTrigger } from "../../components/ui/tooltip";
@@ -67,7 +67,9 @@ export function assessmentFieldGroups(fields: FormField[], answers: FormAnswers)
   const visible = fields.filter(field => isAssessmentFieldApplicable(field, answers));
   const parents: Record<string, string> = { age: "patient_name", gender: "patient_name", contact: "patient_name", current_weight_kg: "height_cm", bmi: "height_cm", previous_weight_kg: "weight_loss", weight_six_months_kg: "weight_loss", protein_intake: "dietary_intake", treatment_cycle_number: "current_cancer_treatment", treatment_cycle_frequency: "current_cancer_treatment" };
   const root = (field: FormField): string => {
-    const parentId = parents[field.id] ?? field.visibleWhen?.[0]?.fieldId;
+    // Drug classes has its own position below the current-treatment group.
+    if (field.id === "drug_classes") return field.id;
+    const parentId = parents[field.id] ?? field.visibleWhen?.find(condition => condition.notEquals === undefined)?.fieldId;
     const parent = visible.find(item => item.id === parentId);
     return parent ? root(parent) : field.id;
   };
@@ -95,7 +97,12 @@ export function AssessmentFields({ section, answers, manifest, onChange, errors,
           else { const choices = next.filter(id => id !== "__none__"); onChange(field.id, choices.length ? choices : next.includes("__none__") ? [] : null); }
         }} />{errorMarkup}
       </fieldset>;
-      const options = (field.options || []).filter(option => !selected.includes(option.id)).map(option => ({ ...option, label: assessmentOptionLabel(field, option.id) }));
+      const drugClassIds = field.id === "drug_classes" && manifest ? treatmentDrugClassIds(manifest, answers) : undefined;
+      const options = (field.options ?? [])
+        .filter(option => !selected.includes(option.id) && (!drugClassIds || option.id === OTHER_DRUG_CLASS_ID || drugClassIds.includes(option.id)))
+        .map(option => ({ ...option, label: assessmentOptionLabel(field, option.id),
+          ...(field.id === "drug_classes" && option.id === "anthracyclines" ? { searchAliases: ["Arthracyclines", "Anthracyllicines"] } : {}),
+        }));
       if (explicitNoneFields.has(field.id)) options.push({ id: "__none__", label: "None" });
       return <fieldset id={id} key={field.id} tabIndex={-1} disabled={readOnly} aria-describedby={error ? errorId : undefined} aria-invalid={Boolean(error)} className="col-[1/-1] min-w-0 space-y-3">
         <legend className="mb-2 w-full text-base font-medium"><span className="flex min-h-8 items-center justify-between gap-2"><span>{label}{required}</span>{reset}</span></legend>
@@ -104,8 +111,8 @@ export function AssessmentFields({ section, answers, manifest, onChange, errors,
           <span className="break-words">{assessmentOptionLabel(field, item)}</span>
           <Button variant="ghost" size="icon" className="ml-1 size-9 rounded-full" isDisabled={readOnly} aria-label={`Remove ${assessmentOptionLabel(field, item)}`} onPress={() => onChange(field.id, selected.length === 1 ? null : selected.filter(choice => choice !== item))}><X className="size-3.5" /></Button>
         </span>) : explicitNoneFields.has(field.id) ? <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 pl-3 text-base">{decoratedLongChoices && <span className="mr-2 text-primary" aria-hidden="true">{longChoiceIcon("__none__")}</span>}None<Button variant="ghost" size="icon" className="ml-1 size-9 rounded-full" isDisabled={readOnly} aria-label={`Remove None from ${field.label}`} onPress={() => onChange(field.id, null)}><X className="size-3.5" /></Button></span> : <span className="text-base text-muted-foreground">No selections</span>}</div>}
-        {!readOnly && <div className="max-w-md"><SearchCombobox large key={JSON.stringify(value)} label={`Add ${field.label.toLowerCase()}`} placeholder={field.id === "drug_classes" ? "Search any drug class…" : `Add ${field.label.toLowerCase()}…`} options={options} value={null} onChange={choice => onChange(field.id, choice === "__none__" ? [] : addAssessmentMultiChoice(selected, choice, field.id === "drug_classes" ? OTHER_DRUG_CLASS_ID : undefined))} invalid={Boolean(error)} describedBy={error ? errorId : undefined} renderIcon={field.id === "drug_classes" ? () => <Pill className="size-5" aria-hidden="true" /> : decoratedLongChoices ? longChoiceIcon : undefined} primaryHighlight={decoratedLongChoices} suggestedOptionIds={field.id === "drug_classes" && manifest ? suggestedDrugClassIds(manifest, answers) : undefined} /></div>}
-        {field.id === "drug_classes" && <p className="text-sm text-muted-foreground">Suggested for the selected cancer and treatment. Search to choose any configured drug class. Selecting Other replaces named classes.</p>}
+        {!readOnly && <div className="max-w-md"><SearchCombobox large key={JSON.stringify(value)} label={`Add ${field.label.toLowerCase()}`} placeholder={field.id === "drug_classes" ? "Search drug classes…" : `Add ${field.label.toLowerCase()}…`} options={options} value={null} onChange={choice => onChange(field.id, choice === "__none__" ? [] : addAssessmentMultiChoice(selected, choice, field.id === "drug_classes" ? OTHER_DRUG_CLASS_ID : undefined))} invalid={Boolean(error)} describedBy={error ? errorId : undefined} renderIcon={field.id === "drug_classes" ? () => <Pill className="size-5" aria-hidden="true" /> : decoratedLongChoices ? longChoiceIcon : undefined} primaryHighlight={decoratedLongChoices} /></div>}
+        {field.id === "drug_classes" && !readOnly && <p className="text-sm text-muted-foreground">Showing classes for the selected treatment types. Choose Other if the class is missing.</p>}
         {errorMarkup}
       </fieldset>;
     }

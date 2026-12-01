@@ -1,11 +1,13 @@
 import { assessmentAnswerSchema } from "./assessment-workflow";
-import { ASSESSMENT_ANSWER_TEXT_LIMIT, OTHER_DRUG_CLASS_ID, type AssessmentFormManifest, type FormAnswers, type FormField } from "./assessment-form";
+import { ASSESSMENT_ANSWER_TEXT_LIMIT, ASSESSMENT_FORM_VERSION, OTHER_DRUG_CLASS_ID, treatmentDrugClassIds, type AssessmentFormManifest, type FormAnswers, type FormField } from "./assessment-form";
 
 export function isAssessmentFieldApplicable(field: FormField, answers: FormAnswers): boolean {
   return (field.visibleWhen ?? []).every(test => {
     const value = answers[test.fieldId];
     if (test.nonEmpty) return typeof value === "string" ? value.trim().length > 0 : Array.isArray(value) ? value.length > 0 : false;
     if (test.includes !== undefined) return Array.isArray(value) && value.includes(test.includes);
+    if (test.includesAny) return Array.isArray(value) && test.includesAny.some(option => value.includes(option));
+    if (test.notEquals !== undefined) return value !== test.notEquals;
     return value === test.equals;
   });
 }
@@ -25,6 +27,14 @@ export function clearInactiveAssessmentAnswers(manifest: AssessmentFormManifest,
       }
     }
   } while (changed);
+  if (manifest.version === ASSESSMENT_FORM_VERSION && Array.isArray(cleaned.drug_classes)) {
+    const field = manifest.sections.flatMap(section => section.fields).find(item => item.id === "drug_classes");
+    const allowed = treatmentDrugClassIds(manifest, cleaned);
+    // Drop stale mapped choices, while leaving unrecognized values for ordinary validation.
+    const kept = cleaned.drug_classes.filter(id => id === OTHER_DRUG_CLASS_ID || allowed.includes(id) || !field?.options?.some(option => option.id === id));
+    if (kept.length) cleaned.drug_classes = kept;
+    else delete cleaned.drug_classes;
+  }
   return cleaned;
 }
 const unanswered = (value: unknown) => value === undefined || value === null || value === "" || (typeof value === "string" && !value.trim());
@@ -86,6 +96,12 @@ export function validateAssessmentAnswers(manifest: AssessmentFormManifest, answ
     if (!unanswered(answers[id])) {
       const error = assessmentFieldError(field, answers[id]);
       if (error) errors[id] = error;
+      else if (id === "drug_classes" && manifest.version === ASSESSMENT_FORM_VERSION && Array.isArray(answers[id])) {
+        const allowed = treatmentDrugClassIds(manifest, answers);
+        if (answers[id].some(choice => choice !== OTHER_DRUG_CLASS_ID && !allowed.includes(choice))) {
+          errors[id] = "Choose drug classes for the selected treatment";
+        }
+      }
     }
   }
   if (options.requireComplete) for (const field of fields) {
