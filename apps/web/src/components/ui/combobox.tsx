@@ -5,12 +5,13 @@ import { Input } from "./input";
 import { Button } from "./button";
 
 /** Ignore casing and optional separators when searching names and references. */
-export function matchesComboboxSearch(label: string, query: string): boolean {
+export function matchesComboboxSearch(label: string, query: string, aliases: readonly string[] = []): boolean {
   const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, "");
-  return normalize(label).includes(normalize(query));
+  const search = normalize(query);
+  return normalize(label).includes(search) || aliases.some(alias => normalize(alias).includes(search));
 }
 
-export type ComboboxOption = { id: string; label: string };
+export type ComboboxOption = { id: string; label: string; searchAliases?: readonly string[] };
 export type SearchComboboxProps = {
   id?: string; label: string; options: ComboboxOption[]; value: string | null;
   onChange: (value: string) => void; disabled?: boolean; required?: boolean;
@@ -62,7 +63,7 @@ function MobileChoices({ id, label, options, value, onChange, disabled, required
   const viewport = useVisibleViewport(open);
   const selectedLabel = options.find(option => option.id === value)?.label ?? "";
   const query = search.trim();
-  const matches = options.filter(option => (!suggestedOptionIds || query || suggestedOptionIds.includes(option.id)) && matchesComboboxSearch(option.label, query));
+  const matches = options.filter(option => (!suggestedOptionIds || query || suggestedOptionIds.includes(option.id)) && matchesComboboxSearch(option.label, query, option.searchAliases));
   const canCreate = Boolean(onCreate && query && (!createWhenNoMatches || matches.length === 0) && !options.some(option => option.label.toLocaleLowerCase() === query.toLocaleLowerCase()) && query !== customValue);
   const show = () => { setSearch(inputValue ?? ""); setScrollTop(0); setOpen(true); };
   const choose = (id: string) => {
@@ -120,7 +121,7 @@ export function SearchCombobox({ id, label, options, value, onChange, disabled, 
   const setSearch = (next: string) => { if (inputValue === undefined) setInternalSearch(next); else onInputValueChange?.(next); };
   useEffect(() => setInternalSearch(selectedLabel), [selectedLabel, value]);
   const query = search.trim();
-  const matches = options.filter(option => (!suggestedOptionIds || query || suggestedOptionIds.includes(option.id)) && matchesComboboxSearch(option.label, query));
+  const matches = options.filter(option => (!suggestedOptionIds || query || suggestedOptionIds.includes(option.id)) && matchesComboboxSearch(option.label, query, option.searchAliases));
   const canCreate = Boolean(onCreate && query && (!createWhenNoMatches || matches.length === 0) && !options.some(option => option.label.toLocaleLowerCase() === query.toLocaleLowerCase()) && query !== customValue);
   const items = [...(search === selectedLabel ? options.filter(option => !suggestedOptionIds || suggestedOptionIds.includes(option.id)) : matches), ...(canCreate ? [{ id: "__custom__", label: createOptionLabel?.(query) ?? `Use “${query}” as Other` }] : [])];
   const selectedIcon = renderIcon && value && search === selectedLabel ? renderIcon(value) : null;
