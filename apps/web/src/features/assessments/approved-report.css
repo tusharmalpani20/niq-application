@@ -131,6 +131,12 @@
 .niq-approved-report .ar-assessment-table { --ar-row-pad: 3pt; }
 .niq-approved-report .ar-assessment-table th:nth-child(2) { width: 39%; }
 .niq-approved-report .ar-assessment-note { margin-top: 5pt; }
+/* Leave room for the interpretation beneath the full Assess findings. */
+.niq-approved-report .ar-assess-page .ar-h2 { margin-top: 9pt; margin-bottom: 5pt; }
+.niq-approved-report .ar-assess-page .ar-flow-block { margin-top: 8pt; }
+.niq-approved-report .ar-assess-page .ar-tile { min-height: 70pt; }
+.niq-approved-report .ar-assess-page .ar-cycle-note { margin-top: 4pt; }
+.niq-approved-report .ar-assess-page .ar-callout { padding-block: 7pt; }
 .niq-approved-report .ar-owner p { margin: 2pt 0 3.5pt; font-size: 7.4pt; line-height: 10pt; }
 .niq-approved-report .ar-rule-priority-text { white-space: pre-line; }
 .niq-approved-report .ar-rule-owner div:empty { min-height: 3pt; }

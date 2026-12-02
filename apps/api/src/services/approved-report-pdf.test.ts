@@ -72,7 +72,7 @@ const report: GeneratedReport = {
   ],
   weightHistory: [{ date: "2026-10-20", kg: 61 }, { date: "2026-11-27", kg: 60 }],
   guidance: { sections: [] },
-  narrative: { overview: "", keyFindings: "", actionSummary: "", monitoringSummary: "", overallSummary: "Keep the **approved information** readable." },
+  narrative: { overview: "", keyFindings: "Keep the **approved information** readable.", actionSummary: "", monitoringSummary: "", overallSummary: "" },
   reportSections: {
     version: 1,
     nutritionTargets: { weightKg: 60, weightBasis: "actual", energy: { perDay: { min: 1800, max: 2100 }, perKg: { min: 30, max: 35 } }, notes: [] },
@@ -346,8 +346,54 @@ test("Assess prints the saved BMI result and marks the approved cachexia band wh
   expect(html).not.toContain("Six-month weight was not recorded.");
 });
 
+test("Assess prints matched December GLIM results and the saved cachexia cutoff captions", async () => {
+  const complete: GeneratedReport = {
+    ...report,
+    metrics: [...report.metrics, { id: "appetite_status", label: "Appetite status", value: "Reduced", source: "assessment" }],
+    clinicalFacts: [...(report.clinicalFacts ?? []), { label: "Disease stage", value: "Locally Advanced (stage 3)" }],
+    reportSections: approvedReportSectionsSchema.parse({
+      ...report.reportSections!,
+      glimBmi: { bmi: 26.7, ageYears: 56, band: "not_low_bmi" },
+      glimCriteria: { inflammation: "likely", muscleMass: "met", foodIntake: "met" },
+      cachexia: { band: "cachexia", lossPercent: 7.7, cutoffs: { from: 4.5, through: 11 } },
+    }),
+  };
+  const assessMarkup = async (candidate: GeneratedReport) => (await renderGeneratedReportHtml(candidate, brand))
+    .split('data-report-title="A. Assess"')[1]!.split('data-report-title=')[0]!;
+  const assess = await assessMarkup(complete);
+  expect(assess).toContain('Muscle loss recorded</td><td><span class="ar-chip">Met');
+  expect(assess).toContain('Reduced</td><td><span class="ar-chip">Met');
+  expect(assess).toContain('Locally Advanced (stage 3)</td><td><span class="ar-chip">Likely');
+  expect(assess).toContain("4.5–11% loss");
+  expect(assess).toContain("&gt;11% loss");
+  expect(assess).toContain("A full GLIM diagnosis requires clinical assessment.");
+  expect(assess).not.toContain("Only the BMI criterion is evaluated here.");
+  for (const [band, lossPercent, label] of [
+    ["pre_cachexia", 5, "Less than 5%"],
+    ["refractory", 10, "More than 10%"],
+  ] as const) {
+    const nearCutoff = await assessMarkup({ ...complete,
+      reportSections: { ...complete.reportSections!, cachexia: { band, lossPercent, cutoffs: { from: 5, through: 10 } } },
+    });
+    expect(nearCutoff).toContain(`${label} weight loss over six months`);
+  }
+
+  const incomplete = await assessMarkup({
+    ...complete,
+    metrics: report.metrics.filter(metric => metric.id !== "weight_six_months_kg"),
+    clinicalFacts: report.clinicalFacts,
+    reportSections: { ...complete.reportSections!, glimBmi: undefined, cachexia: undefined,
+      glimCriteria: { inflammation: "not_recorded", muscleMass: "not_recorded", foodIntake: "not_recorded" } },
+  });
+  expect(incomplete).not.toContain("GLIM criteria check");
+  expect(incomplete).toContain("Six-month weight was not recorded.");
+  expect(incomplete).not.toContain("4.5–11% loss");
+  const pdf = await renderGeneratedReportPdf(complete, brand);
+  expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
+}, 20_000);
+
 test("Assess fits the interpretation on the same page as the chart, criteria and targets", async () => {
-  const interpretation = "The assessment records moderate nutrition risk and moderately nourished status. It also records normal appetite, reduced activity, acid reflux and recent mouth ulcers.";
+  const interpretation = "The NIQ assessment indicates moderate nutritional risk, with the patient currently classified as moderately nourished. The patient reports normal appetite alongside reduced daily activity, acid reflux and mouth ulcers. If these symptoms persist, they may make eating less comfortable and limit food intake. The recorded treatment context and recent weight loss make regular review of food intake, symptom changes and body weight particularly useful. Reassessment during treatment can help the clinical team identify changes and adjust the nutrition support plan as needed.";
   const target = { perDay: { min: 1650, max: 1925 }, perKg: { min: 30, max: 35 } };
   const html = await renderGeneratedReportHtml({
     ...report, nutritionalStatus: "Moderately nourished",

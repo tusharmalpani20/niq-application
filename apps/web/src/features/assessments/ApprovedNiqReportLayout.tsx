@@ -329,29 +329,42 @@ function VitalIq({ report }: { report: GeneratedReport }) {
 }
 
 const glimLabels = { not_low_bmi: "BMI criterion not met", moderate_low_bmi: "Moderately low BMI", severe_low_bmi: "Severely low BMI" } as const;
+const glimCriterionLabels = { met: "Met", likely: "Likely", normal: "Normal", not_recorded: "Not Recorded" } as const;
+function glimCriterionResult(status: keyof typeof glimCriterionLabels) {
+  return { result: glimCriterionLabels[status], tone: status === "not_recorded" ? " ar-chip-violet" : status === "normal" ? " ar-chip-green" : "" };
+}
 const assessNutritionTargetsAnchor = "ar-assess-nutrition-targets";
 function AssessmentSection({ report }: { report: GeneratedReport }) {
-  const { cachexia, glimBmi, nutritionTargets } = report.reportSections ?? {};
-  const interpretation = report.narrative.keyFindings || report.narrative.overview || report.narrative.overallSummary;
+  const { cachexia, glimBmi, glimCriteria, nutritionTargets } = report.reportSections ?? {};
+  const interpretation = report.narrative.keyFindings;
   const sixMonthWeight = assessedMetric(report, "weight_six_months_kg");
   const hasSixMonthWeight = Boolean(sixMonthWeight || cachexia || glimBmi);
   const bmi = glimBmi ? numberText.format(glimBmi.bmi) : assessedMetric(report, "bmi")?.value;
   const symptoms = clinicalFact(report, "Reported symptoms");
   const disease = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
   const glimRows = [
-    { label: "Six-month weight", finding: sixMonthWeight ? metricText(sixMonthWeight) : "—", result: "Recorded", tone: "" },
+    { label: "Six-month weight", finding: sixMonthWeight ? metricText(sixMonthWeight) : "—",
+      result: hasSixMonthWeight ? "Recorded" : "Not Recorded", tone: hasSixMonthWeight ? "" : " ar-chip-violet" },
     { label: "Low BMI", finding: bmi ? `${bmi} kg/m²` : "—", result: glimBmi ? glimLabels[glimBmi.band] : "Not assessed",
       tone: glimBmi?.band === "not_low_bmi" ? " ar-chip-green" : glimBmi ? "" : " ar-chip-violet" },
-    { label: "Reduced muscle mass", finding: "—", result: "Not assessed", tone: " ar-chip-violet" },
-    { label: "Reduced intake / assimilation", finding: symptoms || "—", result: symptoms ? null : "Not assessed", tone: " ar-chip-violet" },
-    { label: "Inflammation / disease burden", finding: disease || "—", result: disease ? null : "Not assessed", tone: " ar-chip-violet" },
+    ...glimCriteria ? [
+      { label: "Reduced muscle mass", finding: glimCriteria.muscleMass === "met" ? "Muscle loss recorded" : "—",
+        ...glimCriterionResult(glimCriteria.muscleMass) },
+      { label: "Reduced intake / assimilation", finding: assessedMetric(report, "appetite_status")?.value || "—",
+        ...glimCriterionResult(glimCriteria.foodIntake) },
+      { label: "Inflammation / disease burden", finding: disease || "—", ...glimCriterionResult(glimCriteria.inflammation) },
+    ] : [
+      { label: "Reduced muscle mass", finding: "—", result: "Not assessed", tone: " ar-chip-violet" },
+      { label: "Reduced intake / assimilation", finding: symptoms || "—", result: symptoms ? null : "Not assessed", tone: " ar-chip-violet" },
+      { label: "Inflammation / disease burden", finding: disease || "—", result: disease ? null : "Not assessed", tone: " ar-chip-violet" },
+    ],
   ];
   const observations = [
     { label: "Nutritional status", value: report.nutritionalStatus },
     { label: "Co-morbidities", value: clinicalFact(report, "Other conditions") },
   ].filter(observation => observation.value);
   return <>
-    <SectionBanner section="assess" subtitle="Nutrition screening · weight and nutrition targets"/>
+    <SectionBanner section="assess" subtitle="Nutrition screening · weight and nutrition targets" compact/>
     <h2 className="ar-h1">Nutrition diagnosis &amp; cachexia staging</h2>
     <div>
       <h3 className="ar-h2">Cachexia continuum</h3>
@@ -373,7 +386,7 @@ function AssessmentSection({ report }: { report: GeneratedReport }) {
               </tr>)}
             </tbody>
           </table>
-          <p className="ar-small ar-assessment-note">{glimBmi ? "Only the BMI criterion is evaluated here. " : ""}A full GLIM diagnosis requires clinical assessment.</p>
+          <p className="ar-small ar-assessment-note">{glimBmi && !glimCriteria ? "Only the BMI criterion is evaluated here. " : ""}A full GLIM diagnosis requires clinical assessment.</p>
         </>}
         {observations.map(({ label, value }) => <p className="ar-small ar-assessment-note" key={label}><b>{label}</b> · {value}</p>)}
       </div>

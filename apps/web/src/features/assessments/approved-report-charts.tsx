@@ -59,8 +59,24 @@ const cachexiaBands = [
 
 export function CachexiaContinuum({ scale }: { scale: NonNullable<ApprovedReportSections["cachexia"]> }) {
   const band = cachexiaBands.find(item => item.id === scale.band);
-  const recordedLoss = scale.band === "at_risk" ? "No weight loss" : `${scale.lossPercent === 0 ? "Less than 0.1" : numberText.format(scale.lossPercent)}% weight loss`;
-  return <svg className="ar-chart" viewBox="0 0 515 78" role="img" aria-label={`Cachexia continuum: ${band?.name ?? scale.band}, ${recordedLoss} over six months`}>
+  const roundedLoss = Number(scale.lossPercent.toFixed(1));
+  let displayLoss = numberText.format(scale.lossPercent);
+  if (roundedLoss === 0) displayLoss = "Less than 0.1";
+  // The band is evaluated before rounding. Keep the displayed value on the
+  // correct side of the cutoff when a rounded value would disagree.
+  if (scale.cutoffs && scale.band === "pre_cachexia" && roundedLoss >= scale.cutoffs.from)
+    displayLoss = `Less than ${scale.cutoffs.from}`;
+  if (scale.cutoffs && scale.band === "refractory" && roundedLoss <= scale.cutoffs.through)
+    displayLoss = `More than ${scale.cutoffs.through}`;
+  const recordedLoss = scale.band === "at_risk" ? "No weight loss" : `${displayLoss}% weight loss`;
+  const captions = scale.cutoffs && {
+    at_risk: "No weight loss",
+    pre_cachexia: `>0% to <${scale.cutoffs.from}% loss`,
+    cachexia: `${scale.cutoffs.from}–${scale.cutoffs.through}% loss`,
+    refractory: `>${scale.cutoffs.through}% loss`,
+  };
+  return <svg className="ar-chart" viewBox={`0 0 515 ${captions ? 86 : 78}`} role="img"
+    aria-label={`Cachexia continuum: ${band?.name ?? scale.band}, ${recordedLoss} over six months`}>
     {cachexiaBands.map(({ id, name, fill, ink }, index) => {
       const x = index * 130;
       const selected = id === scale.band;
@@ -71,9 +87,10 @@ export function CachexiaContinuum({ scale }: { scale: NonNullable<ApprovedReport
         </>}
         <rect x={x} y="23" width="124" height="26" rx="5" fill={fill} stroke={selected ? ink : "none"}/>
         <text x={x + 62} y="39.5" textAnchor="middle" fontSize="11" fontWeight="700" fill={ink}>{name}</text>
+        {captions && <text x={x + 62} y="61" textAnchor="middle" fontSize="8.1" fill="#46606a">{captions[id]}</text>}
       </g>;
     })}
-    <text x="0" y="66" fontSize="8.1" fill="#46606a">{recordedLoss} over six months</text>
+    <text x="0" y={captions ? 77 : 66} fontSize="8.1" fill="#46606a">{recordedLoss} over six months</text>
   </svg>;
 }
 
