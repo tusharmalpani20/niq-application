@@ -309,23 +309,25 @@
 .niq-approved-report .ar-practical-notes .ar-h2 { margin: 0 0 5pt; }
 .niq-approved-report .ar-write-in { display: flex; gap: 6pt; align-items: baseline; margin: 3pt 0; }
 .niq-approved-report .ar-write-in span:last-child { flex: 1; border-bottom: .5pt solid var(--rule); }
-.niq-approved-report .ar-monitor-pathway { --ar-last-step: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7pt; padding: 0; margin: 9pt 0 7pt; list-style: none; }
+.niq-approved-report .ar-monitor-pathway { --ar-last-step: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: 7pt; padding: 0; margin: 9pt 0 7pt; list-style: none; }
 .niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-oral) { --ar-last-step: 2; }
 .niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-enteral) { --ar-last-step: 3; }
 .niq-approved-report .ar-monitor-pathway:has(.ar-monitor-step-parenteral) { --ar-last-step: 4; }
-.niq-approved-report .ar-monitor-step { display: flex; flex-direction: column; min-width: 0; min-height: 46pt; margin-top: calc((var(--ar-last-step) - var(--ar-step-number)) * 15pt); border-radius: 8pt 8pt 0 0; padding: 7pt 8pt; overflow-wrap: anywhere; }
+.niq-approved-report .ar-monitor-step { display: flex; flex-direction: column; min-width: 0; margin-top: calc((var(--ar-last-step) - var(--ar-step-number)) * 15pt); border-radius: 8pt 8pt 0 0; padding: 7pt 8pt; overflow-wrap: anywhere; }
 .niq-approved-report .ar-monitor-step-counselling { --ar-step-number: 1; background: #e5f3ea; color: #26764b; }
 .niq-approved-report .ar-monitor-step-oral { --ar-step-number: 2; background: var(--tealL); color: var(--teal); }
 .niq-approved-report .ar-monitor-step-enteral { --ar-step-number: 3; background: #fbf1de; color: #8a5a0c; }
 .niq-approved-report .ar-monitor-step-parenteral { --ar-step-number: 4; background: #f8e5e3; color: #a63932; }
 .niq-approved-report .ar-monitor-step-title { display: flex; align-items: center; gap: 4pt; font-size: 8pt; line-height: 10.5pt; }
+.niq-approved-report .ar-monitor-step-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-top: 4pt; }
+.niq-approved-report .ar-monitor-step-body p:first-child { margin-top: 0; }
 .niq-approved-report .ar-monitor-step svg { width: 16pt; height: 16pt; flex: none; }
 .niq-approved-report .ar-monitor-step-enteral .ic svg > g > circle { fill: currentColor; }
 .niq-approved-report .ar-monitor-step p { margin: 4pt 0 0; font-size: 7.2pt; line-height: 9.5pt; color: var(--ink); }
-.niq-approved-report .ar-monitor-step .ar-monitor-trigger { margin-top: auto; padding-top: 4pt; color: var(--slate); }
+.niq-approved-report .ar-monitor-step .ar-monitor-trigger { color: var(--slate); }
 .niq-approved-report .ar-monitor-threshold { display: inline; font-weight: 700; }
 .niq-approved-report .ar-monitor-action { display: block; margin-top: 2pt; }
-.niq-approved-report .ar-monitor-included { align-self: end; border-radius: 8pt; background: #a63932; color: #fff; padding: 1pt 6pt; margin-bottom: 3pt; font-size: 6.3pt; line-height: 9pt; font-weight: 700; }
+.niq-approved-report .ar-monitor-included { align-self: start; border-radius: 8pt; background: #a63932; color: #fff; padding: 1pt 6pt; margin-top: 3pt; font-size: 6.3pt; line-height: 9pt; font-weight: 700; }
 .niq-approved-report .ar-monitor-table { --ar-row-pad: 3pt; font-size: 7.2pt; line-height: 9.3pt; }
 .niq-approved-report .ar-monitor-table col:first-child:not(:last-child) { width: 24%; }
 .niq-approved-report .ar-monitor-table col:first-child:has(+ .ar-monitor-trigger-column) { width: 30%; }
@@ -350,7 +352,7 @@
 .niq-approved-report .ar-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
 @media screen and (max-width: 670px) {
-  .niq-approved-report:not(.ar-paper-preview) .ar-monitor-pathway { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115pt), 1fr)); align-items: stretch; }
+  .niq-approved-report:not(.ar-paper-preview) .ar-monitor-pathway { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115pt), 1fr)); }
   .niq-approved-report:not(.ar-paper-preview) .ar-monitor-step { margin-top: 0; }
   .niq-approved-report:not(.ar-paper-preview) .ar-vital-details { grid-template-columns: minmax(0, 1fr); gap: 13pt; }
   .niq-approved-report:not(.ar-paper-preview) .ar-page:not(.ar-cover) { min-height: 0; padding: 26pt 17pt 48pt; }

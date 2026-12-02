@@ -930,14 +930,19 @@ function MonitorTrigger({ text }: { text: string }) {
   </>;
 }
 
+const preCycleMagnesiumGuidance = "Pre-cycle magnesium (platinum guidance).";
+
 function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBibliography }) {
   const { steps = [], measurements = [], checklist = [] } = report.reportSections?.monitoring ?? {};
   const orderedSteps = [...steps].sort((left, right) => supportSteps[left.key].number - supportSteps[right.key].number);
   const checkPosition = (id: string) => clinicianCheckOrder.get(id) ?? clinicianCheckOrder.size;
   const orderedChecks = [...checklist].sort((left, right) => checkPosition(left.id) - checkPosition(right.id));
-  // Older reports saved the observation text without distinct schedule fields.
+  // Move the instruction for previously issued reports while preserving any actual baseline values.
   const schedule: NonNullable<ApprovedReportSections["monitoring"]>["measurements"] = measurements.length
-    ? measurements : sentenceList(report.narrative.monitoringSummary)
+    ? measurements.map(row => row.id === "electrolytes" && row.baseline === preCycleMagnesiumGuidance
+      ? { ...row, baseline: undefined, followUp: [row.baseline, row.followUp].filter(Boolean).join(" ") }
+      : row)
+    : sentenceList(report.narrative.monitoringSummary)
     .map((parameter, index) => ({ id: `saved-${index}`, parameter }));
   const hasBaseline = schedule.some(({ baseline }) => baseline?.trim());
   const hasFollowUp = schedule.some(({ followUp }) => followUp?.trim());
@@ -955,10 +960,12 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
         {orderedSteps.map(({ key, guidance, trigger, included }) => {
           const { number, title, icon } = supportSteps[key];
           return <li key={key} className={`ar-monitor-step ar-monitor-step-${key}`}>
-            {key === "oral" && included && <span className="ar-monitor-included">Oral supplements in plan</span>}
             <div className="ar-monitor-step-title"><ReportIcon name={icon}/><b>{number} · {title}</b></div>
-            {guidance && <p>{guidance}</p>}
-            {trigger && <p className="ar-monitor-trigger"><strong>Trigger</strong><br/><MonitorTrigger text={trigger}/></p>}
+            {key === "oral" && included && <span className="ar-monitor-included">Oral supplements in plan</span>}
+            {(guidance || trigger) && <div className="ar-monitor-step-body">
+              {guidance && <p>{guidance}</p>}
+              {trigger && <p className="ar-monitor-trigger"><strong>Trigger</strong><br/><MonitorTrigger text={trigger}/></p>}
+            </div>}
           </li>;
         })}
       </ol>
@@ -981,13 +988,16 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
         <tbody>
           {schedule.map(({ id, parameter, baseline, followUp, trigger, referenceIds }, index) => {
             const rowReferences = referenceIds ?? [];
-            const linkBaseline = id === "electrolytes" && baseline && hasPreCycleGuide &&
+            const linkFollowUp = id === "electrolytes" && followUp?.startsWith(preCycleMagnesiumGuidance) && hasPreCycleGuide &&
               rowReferences.some(ref => cycleReferences.has(ref));
-            const citations = linkBaseline ? rowReferences.filter(ref => !cycleReferences.has(ref)) : rowReferences;
+            const citations = linkFollowUp ? rowReferences.filter(ref => !cycleReferences.has(ref)) : rowReferences;
             return <tr key={id} className={index === firstLabRow && index > 0 ? "ar-monitor-lab-start" : undefined}>
               <th scope="row"><Narrative text={parameter}/><Citations ids={citations} refs={refs}/></th>
-              {hasBaseline && <td>{linkBaseline ? <a className="ar-monitor-cycle-link" href={`#${preCycleGuideAnchor}`}>{baseline}</a> : baseline}</td>}
-              {hasFollowUp && <td>{followUp}</td>}
+              {hasBaseline && <td>{baseline}</td>}
+              {hasFollowUp && <td>{linkFollowUp ? <>
+                <a className="ar-monitor-cycle-link" href={`#${preCycleGuideAnchor}`}>{preCycleMagnesiumGuidance}</a>
+                {followUp?.slice(preCycleMagnesiumGuidance.length)}
+              </> : followUp}</td>}
               {hasTrigger && <td>{trigger && <MonitorTrigger text={trigger}/>}</td>}
             </tr>;
           })}

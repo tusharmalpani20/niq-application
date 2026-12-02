@@ -579,9 +579,10 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
           ...monitoring,
           steps: [...monitoring.steps].reverse().map(step => step.key === "oral" ? { ...step, trigger: intakeTrigger } : step),
           measurements: [
-            monitoring.measurements[1]!,
-            { id: "intake", parameter: "Dietary intake", trigger: intakeTrigger },
-            { id: "electrolytes", parameter: "Magnesium", baseline: "Pre-cycle magnesium (platinum guidance).", referenceIds: ["drug:2", "cycle:1", "drug:1"] },
+            { ...monitoring.measurements[1]!, baseline: "56 kg" },
+            { id: "intake", parameter: "Dietary intake", baseline: "Reduced Intake / less than usual", trigger: intakeTrigger },
+            { id: "electrolytes", parameter: "Magnesium", baseline: "Pre-cycle magnesium (platinum guidance).",
+              followUp: "Use each-cycle lab results to guide magnesium and potassium replacement.", referenceIds: ["drug:2", "cycle:1", "drug:1"] },
           ],
           checklist: [
             { id: "patient_handout", label: "Review the patient handout." },
@@ -607,17 +608,34 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
     expect(await ladderTrigger.locator(".ar-monitor-threshold").allTextContents()).toEqual(thresholds);
     expect(await ladderTrigger.locator(".ar-monitor-action").textContent()).toBe(" medical nutrition indicated.");
     expect(await ladderTrigger.textContent()).toBe(`Trigger${intakeTrigger}`);
+    const counsellingBox = (await monitor.locator(".ar-monitor-step-counselling").boundingBox())!;
+    const medicalBox = (await monitor.locator(".ar-monitor-step-oral").boundingBox())!;
+    const enteralCard = monitor.locator(".ar-monitor-step-enteral");
+    const enteralBox = (await enteralCard.boundingBox())!;
+    const enteralTitle = (await enteralCard.locator(".ar-monitor-step-title").boundingBox())!;
+    const enteralBody = (await enteralCard.locator(".ar-monitor-step-body").boundingBox())!;
+    const enteralTrigger = (await enteralCard.locator(".ar-monitor-trigger").boundingBox())!;
+    expect(counsellingBox.y).toBeGreaterThan(medicalBox.y);
+    expect(medicalBox.y).toBeGreaterThan(enteralBox.y);
+    const bottom = enteralBox.y + enteralBox.height;
+    expect(counsellingBox.y + counsellingBox.height).toBeCloseTo(bottom, 0);
+    expect(medicalBox.y + medicalBox.height).toBeCloseTo(bottom, 0);
+    expect(enteralTitle.y - enteralBox.y).toBeCloseTo(7 * 4 / 3, 0);
+    expect(enteralTrigger.y - enteralTitle.y - enteralTitle.height).toBeGreaterThan(8);
+    expect(enteralTrigger.y + enteralTrigger.height / 2).toBeCloseTo(enteralBody.y + (enteralBody.height + 4 * 4 / 3) / 2, 0);
     expect(await monitor.getByText("Parenteral nutrition").count()).toBe(0);
     expect(await monitor.getByText("Unconfirmed narrative scheduling.").count()).toBe(0);
     expect(await monitor.getByRole("columnheader").allTextContents()).toEqual(["Parameter", "Baseline", "Follow-up", "Trigger to act"]);
     const rows = monitor.locator(".ar-monitor-table tbody tr");
-    expect(await rows.nth(0).locator("th,td").allTextContents()).toEqual(["Body weight", "", "Each treatment cycle", "Saved weight trigger."]);
-    expect(await rows.nth(1).locator("th,td").allTextContents()).toEqual(["Dietary intake", "", "", intakeTrigger]);
+    expect(await rows.nth(0).locator("th,td").allTextContents()).toEqual(["Body weight", "56 kg", "Each treatment cycle", "Saved weight trigger."]);
+    expect(await rows.nth(1).locator("th,td").allTextContents()).toEqual(["Dietary intake", "Reduced Intake / less than usual", "", intakeTrigger]);
     expect(await rows.nth(1).locator(".ar-monitor-threshold").allTextContents()).toEqual(thresholds);
     expect(await rows.nth(1).locator(".ar-monitor-threshold").first().evaluate(element => getComputedStyle(element).display)).toBe("inline");
-    expect(await rows.nth(2).locator("th,td").allTextContents()).toEqual(["Magnesium1, 2", "Pre-cycle magnesium (platinum guidance).", "", ""]);
+    expect(await rows.nth(2).locator("th,td").allTextContents()).toEqual(["Magnesium1, 2", "",
+      "Pre-cycle magnesium (platinum guidance). Use each-cycle lab results to guide magnesium and potassium replacement.", ""]);
     expect(await rows.nth(2).getAttribute("class")).toBe("ar-monitor-lab-start");
-    expect(await rows.nth(2).locator('a[href="#ar-cycle-pre-cycle"]').count()).toBe(1);
+    expect(await rows.nth(2).locator("td").nth(1).locator('a[href="#ar-cycle-pre-cycle"]').textContent())
+      .toBe("Pre-cycle magnesium (platinum guidance).");
     expect(await page.locator('#ar-cycle-pre-cycle').innerText()).toContain("baseline Mg");
     expect(await monitor.locator('a[href="#ar-ref-1"]').count()).toBeGreaterThan(0);
     expect(await monitor.locator(".ar-followup-review li").allTextContents()).toEqual([
