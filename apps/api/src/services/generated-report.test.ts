@@ -261,8 +261,8 @@ test("C. Act uses only recorded, recognized food restrictions and distinguishes 
   })).toEqual({ status: "recorded", exclusions: ["lactose", "soy", "milk"] });
   expect(reportedFoodRestrictions({ has_intolerance: "yes" })).toEqual({ status: "unresolved", exclusions: [] });
   expect(reportedFoodRestrictions({ intolerances: ["specific"], allergy_details: "soy; unrecognized mixed ingredient" }))
-    .toEqual({ status: "unresolved", exclusions: [] });
-  expect(reportedFoodRestrictions({ has_intolerance: "no", allergy_details: "peanuts" })).toEqual({ status: "unresolved", exclusions: [] });
+    .toEqual({ status: "unresolved", exclusions: ["soy"] });
+  expect(reportedFoodRestrictions({ has_intolerance: "no", allergy_details: "peanuts" })).toEqual({ status: "unresolved", exclusions: ["peanut"] });
 });
 
 test("C. Act normalizes multiple recorded allergies and intolerances without exposing write-ins", () => {
@@ -271,11 +271,11 @@ test("C. Act normalizes multiple recorded allergies and intolerances without exp
     allergy_details: ["Fish", "peanuts"], intolerance_details: ["Soya", "lactose"],
   })).toEqual({ status: "recorded", exclusions: ["lactose", "fish", "peanut", "soy"] });
   expect(reportedFoodRestrictions({ has_intolerance: "unknown" })).toEqual({ status: "unknown", exclusions: [] });
-  expect(reportedFoodRestrictions({ has_intolerance: "unknown", intolerances: ["lactose"] })).toEqual({ status: "unresolved", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "unknown", intolerances: ["lactose"] })).toEqual({ status: "unresolved", exclusions: ["lactose"] });
   expect(reportedFoodRestrictions({ has_intolerance: "yes", intolerances: ["other_intolerance"], allergy_details: ["fish"] }))
-    .toEqual({ status: "unresolved", exclusions: [] });
+    .toEqual({ status: "unresolved", exclusions: ["fish"] });
   expect(reportedFoodRestrictions({ has_intolerance: "yes", intolerances: ["other_allergy"], allergy_details: ["fish", "unmapped food mix"] }))
-    .toEqual({ status: "unresolved", exclusions: [] });
+    .toEqual({ status: "unresolved", exclusions: ["fish"] });
 });
 
 test("v2 care-plan passages are required, cleaned, and kept separate from older saved reports", () => {

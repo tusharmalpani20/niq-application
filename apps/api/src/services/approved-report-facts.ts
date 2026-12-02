@@ -39,24 +39,19 @@ export function reportedFoodRestrictions(answers: FormAnswers): NonNullable<Repo
   const allergies = restrictionDetails(answers.allergy_details);
   const intolerances = restrictionDetails(answers.intolerance_details);
   const flag = typeof answers.has_intolerance === "string" ? restrictionName(answers.has_intolerance).replace(/^has intolerance /u, "") : "";
-  const unresolved: NonNullable<ReportFacts["foodRestrictions"]> = { status: "unresolved", exclusions: [] };
   const hasRestrictions = selected.length > 0 || allergies.length > 0 || intolerances.length > 0;
-  if (flag === "no") {
-    return hasRestrictions ? unresolved : { status: "none_reported", exclusions: [] };
-  }
-  if (flag === "unknown" || flag === "not sure") return hasRestrictions ? unresolved : { status: "unknown", exclusions: [] };
-  if (!flag && !hasRestrictions) return { status: "unknown", exclusions: [] };
+  if (!hasRestrictions && flag !== "yes") return { status: flag === "no" ? "none_reported" : "unknown", exclusions: [] };
   const options = selected.map(value => restrictionName(value).replace(/^intolerances? /u, ""));
   const allergyChoices = ["specific", "specific food allergy", "other allergy"];
   const intoleranceChoice = "other intolerance";
-  if ((options.some(option => allergyChoices.includes(option)) && !allergies.length)
-    || (options.includes(intoleranceChoice) && !intolerances.length)) return unresolved;
+  const missingDetails = (options.some(option => allergyChoices.includes(option)) && !allergies.length)
+    || (options.includes(intoleranceChoice) && !intolerances.length);
   const names = [...options.filter(value => !allergyChoices.includes(value) && value !== intoleranceChoice), ...allergies, ...intolerances];
-  const exclusions = names.map(name => Object.hasOwn(foodAliases, name) ? foodAliases[name] : undefined);
-  if (!exclusions.length || exclusions.some(exclusion => !exclusion)) {
-    return unresolved;
-  }
-  return { status: "recorded", exclusions: [...new Set(exclusions.filter(exclusion => exclusion !== undefined))] };
+  const mapped = names.map(name => Object.hasOwn(foodAliases, name) ? foodAliases[name] : undefined);
+  const exclusions = [...new Set(mapped.filter(exclusion => exclusion !== undefined))];
+  const unresolved = flag === "no" || flag === "unknown" || flag === "not sure" || missingDetails
+    || !exclusions.length || mapped.some(exclusion => exclusion === undefined);
+  return { status: unresolved ? "unresolved" : "recorded", exclusions };
 }
 
 /** Extract only the recorded inputs for approved report calculations. */
