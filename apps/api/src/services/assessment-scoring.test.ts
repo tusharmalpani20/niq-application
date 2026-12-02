@@ -38,6 +38,12 @@ describe("assessment scoring transport", () => {
     expect(started.questionnaire.preConditioningStartPolicy).toBe("relative_guidance");
     await expect(requestAssessmentScoringStart({ ...transport, assessmentReference: binding.assessmentReference, fetcher: async () => Response.json({ ...body, questionnaire: { ...body.questionnaire, preConditioningStartPolicy: "unexpected" } }) })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
+  test("retains the rule's optional food restriction choices at the supported identifier limit", async () => {
+    const foodRestrictionConfig = { options: [{ id: "a".repeat(80), label: "A".repeat(80) }] };
+    const body = { ...binding, questionnaire: { ...binding.questionnaire, foodRestrictionConfig } };
+    const started = await requestAssessmentScoringStart({ ...transport, assessmentReference: binding.assessmentReference, fetcher: async () => Response.json(body) });
+    expect(started.questionnaire.foodRestrictionConfig).toEqual(foodRestrictionConfig);
+  });
   test("rejects wrong profiles, leaked internal metadata and rebound starts", async () => {
     for (const body of [{ ...binding, questionnaire: { ...binding.questionnaire, formatVersion: 1 } }, { ...binding, questionnaire: { ...binding.questionnaire, scoring: {} } }, { ...binding, bindingId: "another" }])
       await expect(requestAssessmentScoringStart({ ...transport, assessmentReference: binding.assessmentReference, expectedBinding: binding, fetcher: async () => Response.json(body) })).rejects.toMatchObject({ kind: "uncertain" });

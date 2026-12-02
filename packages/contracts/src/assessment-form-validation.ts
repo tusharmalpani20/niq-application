@@ -49,7 +49,14 @@ export function assessmentFieldError(field: FormField, value: unknown): string |
   }
   if (field.kind === "multi_select") {
     if (!Array.isArray(value) || value.length > 200 || new Set(value).size !== value.length || !value.every(v => typeof v === "string" && field.options?.some(o => o.id === v))) return "Choose valid options";
+    if (field.required && !value.length) return "Required";
     if (field.id === "drug_classes" && value.includes(OTHER_DRUG_CLASS_ID) && value.length > 1) return "Other cannot be selected with named drug classes";
+    return null;
+  }
+  if (field.kind === "text_list") {
+    if (!Array.isArray(value) || value.length > 100 || !value.every(item => typeof item === "string" && item.trim() && item.length <= 100)) return "Enter valid items";
+    if (field.required && !value.length) return "Required";
+    if (new Set(value.map(item => item.trim().toLocaleLowerCase())).size !== value.length) return "Remove duplicate items";
     return null;
   }
   if (typeof value !== "string" || value.length > ASSESSMENT_ANSWER_TEXT_LIMIT) return "Enter valid text";

@@ -1,4 +1,5 @@
 import { AssessmentDateInput } from "./AssessmentDateInput";
+import { AssessmentTextList } from "./AssessmentTextList";
 import { ASSESSMENT_ANSWER_TEXT_LIMIT, OTHER_DRUG_CLASS_ID, calculateAssessmentWeightChange, isAssessmentFieldApplicable, treatmentDrugClassIds, type AssessmentFormManifest, type FormAnswer, type FormAnswers, type FormField } from "@niq/application-contracts";
 import { AssessmentWeightComparison } from "./AssessmentWeightComparison";
 import { AssessmentBmiCard } from "./AssessmentBmiCard";
@@ -81,6 +82,8 @@ export function AssessmentFields({ section, answers, manifest, onChange, errors,
   const renderField = (field: FormField) => {
     const id = `assessment-field-${field.id}`; const errorId = `${id}-error`;
     const value = answers[field.id]; const error = errors[field.id];
+    if (field.kind === "text_list") return <AssessmentTextList key={field.id} id={id} label={field.label}
+      entries={Array.isArray(value) ? value : []} onChange={entries => onChange(field.id, entries)} readOnly={readOnly} error={error} />;
     const label = `${field.label}${field.unit && field.unit !== "surgeries" ? ` (${field.unit})` : ""}`;
     const required = field.required ? <><span aria-hidden="true" className="ml-1 text-destructive">*</span><span className="sr-only"> (required)</span></> : null;
     const errorMarkup = error ? <p id={errorId} className="text-sm text-destructive" role="alert">{error}</p> : null;
@@ -90,7 +93,7 @@ export function AssessmentFields({ section, answers, manifest, onChange, errors,
       const decoratedLongChoices = intakeChoiceFields.has(field.id) || field.id === "co_morbidities" || field.id === "gastrointestinal_symptoms" || field.id === "dietary_symptoms";
       const longChoiceIcon = (optionId: string) => field.id === "co_morbidities" ? <HealthHistoryChoiceIcon type={optionId} /> : field.id === "gastrointestinal_symptoms" ? <ClinicalGutChoiceIcon type={optionId} /> : field.id === "dietary_symptoms" ? <DietarySymptomIcon type={optionId} /> : <MedicationSupplementIcon type={optionId} />;
       const allOptions = [...(field.options ?? []).map(option => ({ ...option, label: assessmentOptionLabel(field, option.id) })), ...(explicitNoneFields.has(field.id) ? [{ id: "__none__", label: "None" }] : [])];
-      if (allOptions.length <= 6 && field.id !== "drug_classes") return <fieldset id={id} key={field.id} tabIndex={-1} aria-describedby={error ? errorId : undefined} aria-invalid={Boolean(error)} className="col-[1/-1] min-w-0 space-y-3">
+      if (allOptions.length <= 6 && field.id !== "drug_classes" && field.id !== "intolerances") return <fieldset id={id} key={field.id} tabIndex={-1} aria-describedby={error ? errorId : undefined} aria-invalid={Boolean(error)} className="col-[1/-1] min-w-0 space-y-3">
         <legend className="mb-2 w-full text-base font-medium"><span className="flex min-h-8 items-center justify-between gap-2"><span>{label}{required}</span>{reset}</span></legend>
         <MultipleChoiceGroup label={label} options={allOptions} value={Array.isArray(value) && !selected.length && explicitNoneFields.has(field.id) ? ["__none__"] : selected} disabled={readOnly} iconTiles={field.id === "tumour_type" || field.id === "current_cancer_treatment"} renderIcon={field.id === "tumour_type" ? optionId => <TumourTypeIcon type={optionId} /> : field.id === "current_cancer_treatment" ? optionId => <TreatmentChoiceIcon type={optionId} /> : undefined} onChange={next => {
           if (next.includes("__none__") && !selected.includes("__none__") && selected.length) onChange(field.id, []);

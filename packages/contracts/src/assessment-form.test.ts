@@ -82,6 +82,21 @@ test("published drug class configuration becomes an optional, versioned app fiel
   expect(() => buildAssessmentForm({ ...questionnaire, drugClassConfig: { ...questionnaire.drugClassConfig, suggestions: [{ ...questionnaire.drugClassConfig.suggestions[0]!, classId: "unknown" }] } })).toThrow("Invalid drug class configuration");
 });
 
+test("the pinned rule adds unscored food restrictions below stool frequency and clears hidden answers", () => {
+  const fieldIds = (form: ReturnType<typeof buildAssessmentForm>) => form.sections.find(section => section.id === "clinical_gut_health")!.fields.map(field => field.id);
+  expect(fieldIds(buildAssessmentForm(fixture()))).not.toContain("has_intolerance");
+  const form = buildAssessmentForm({ ...fixture(), foodRestrictionConfig: { options: [{ id: "lactose", label: "Lactose intolerance" }] } });
+  expect(fieldIds(form).slice(-5)).toEqual(["stool_frequency", "has_intolerance", "intolerances", "allergy_details", "intolerance_details"]);
+  const answers = { has_intolerance: "yes", intolerances: ["lactose", "other_allergy", "other_intolerance"], allergy_details: ["Peanuts", "Fish"], intolerance_details: ["Soy"] };
+  expect(validateAssessmentAnswers(form, answers)).toEqual({});
+  expect(validateAssessmentAnswers(form, { ...answers, allergy_details: [] }).allergy_details).toBe("Required");
+  expect(validateAssessmentAnswers(form, { ...answers, allergy_details: ["Fish", "fish"] }).allergy_details).toBe("Remove duplicate items");
+  expect(getScoringAssessmentAnswers(form, answers)).toEqual({});
+  for (const status of ["no", "unknown"]) {
+    expect(clearInactiveAssessmentAnswers(form, { ...answers, has_intolerance: status })).toEqual({ has_intolerance: status });
+  }
+});
+
 test("every workbook conditional detail is required only while its parent path is active", () => {
   const form = buildAssessmentForm(fixture());
   const fields = form.sections.flatMap(section => section.fields);

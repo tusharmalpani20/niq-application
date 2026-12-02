@@ -11,7 +11,7 @@ const kidneyDisease = "co_morbidities_kidney_disease";
 export type FormAnswer = string | number | string[] | null;
 export type FormAnswers = Record<string, FormAnswer>;
 export type FormField = {
-  id: string; label: string; kind: "text" | "number" | "date" | "select" | "multi_select" | "calculated";
+  id: string; label: string; kind: "text" | "text_list" | "number" | "date" | "select" | "multi_select" | "calculated";
   required: boolean; owner: "application" | "scoring" | "supporting" | "context"; source: string;
   options?: Array<{ id: string; label: string }>; visibleWhen?: Array<{ fieldId: string; equals?: string; notEquals?: string; includes?: string; includesAny?: string[]; nonEmpty?: true }>;
   min?: number; exclusiveMin?: boolean; integer?: boolean; readOnly?: boolean; unit?: string;
@@ -62,9 +62,14 @@ function applyTreatmentFieldRules(manifest: AssessmentFormManifest): AssessmentF
   } : section) };
 }
 const option = z.object({ id: z.string().min(1), label: z.string().min(1) });
+export const foodRestrictionConfigSchema = z.object({
+  options: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/u), label: z.string().trim().min(1).max(100) }).strict()).max(50),
+}).strict().refine(({ options }) => new Set(options.map(item => item.id)).size === options.length &&
+  options.every(item => !["other_allergy", "other_intolerance", "other_food_allergy", "other_food_intolerance"].includes(item.id)), "Invalid food restriction choices");
 export const publicAssessmentQuestionnaireSchema = z.object({
   formatVersion: z.literal(2), profile: z.literal("NIQ_FINAL_ASSESSMENT"),
   preConditioningStartPolicy: z.enum(["date_window", "relative_guidance"]).optional(),
+  foodRestrictionConfig: foodRestrictionConfigSchema.optional(),
   drugClassConfig: z.object({
     classes: z.array(option).max(200),
     suggestions: z.array(z.object({ cancerTypeId: z.string().min(1).nullable(), treatmentTypeId: z.string().min(1), classId: z.string().min(1) })).max(2000),
@@ -93,6 +98,10 @@ const applicationFieldPositions: Record<string, number> = {
   dialysis_status: 89.2,
   weight_six_months_kg: 120.5,
   diet_preference: 131.5,
+  has_intolerance: 119.1,
+  intolerances: 119.2,
+  allergy_details: 119.3,
+  intolerance_details: 119.4,
 };
 
 /** Merge only the supported final profile with the application overlay. Never import scoring formulas or points. */
@@ -174,6 +183,23 @@ export function buildAssessmentForm(input: unknown): AssessmentFormManifest {
     }),
     app("family_relationship", "Family relationship", "text", "H99", { required: true, visibleWhen: [when("family_history_cancer", "family_history_cancer_yes")] }));
   add("clinical_gut_health", app("bowel_pattern", "Bowel pattern", "select", "F113:F116", { options: choices(["Normal", "Constipation", "Diarrhoea", "Alternating"]) }), app("stool_frequency", "Stool frequency", "select", "F117:F119", { options: [{ id: "daily", label: "Daily" }, { id: "below_3_week", label: "< 3 times/week" }, { id: "above_3_week", label: "> 3 times/week" }] }));
+  if (remote.foodRestrictionConfig) {
+    const yes = when("has_intolerance", "yes");
+    add("clinical_gut_health",
+      app("has_intolerance", "Any food allergies or intolerances?", "select", "NIQ assessment with changes added, A103:A106", {
+        options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }, { id: "unknown", label: "Not sure" }],
+      }),
+      app("intolerances", "Food allergies and intolerances", "multi_select", "NIQ assessment with changes added, A104:A106", {
+        options: [...remote.foodRestrictionConfig.options, { id: "other_allergy", label: "Other food allergy" }, { id: "other_intolerance", label: "Other food intolerance" }],
+        required: true, visibleWhen: [yes],
+      }),
+      app("allergy_details", "Other food allergies", "text_list", "NIQ assessment with changes added, A106", {
+        required: true, visibleWhen: [{ fieldId: "intolerances", includes: "other_allergy" }, yes],
+      }),
+      app("intolerance_details", "Other food intolerances", "text_list", "NIQ assessment with changes added, A103:A106", {
+        required: true, visibleWhen: [{ fieldId: "intolerances", includes: "other_intolerance" }, yes],
+      }));
+  }
   add("dietary_details",
     app("weight_six_months_kg", "Weight 6 months ago", "number", "NIQ assessment with changes added, B151", { min: 0, exclusiveMin: true, unit: "kg" }),
     app("diet_preference", "Diet preference", "select", "APP_DIET_PREFERENCE", { options: choices(["Vegetarian", "Non-Vegetarian", "Eggetarian", "Jain"]) }));
