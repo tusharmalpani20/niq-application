@@ -3,7 +3,7 @@ import { reportFaceScanAdditionalMetricGroups, type ApprovedReportSections, type
 import { Activity, BicepsFlexed, ChartNoAxesCombined, HeartPulse, ScanFace, Shield, type LucideIcon } from "lucide-react";
 import { ApprovedReportFoodGuide } from "./ApprovedReportFoodGuide";
 import { ReportIcon, sectionArt, type ApprovedIllustration } from "./approved-report-art";
-import { CachexiaContinuum, PhaseTimeline, ScoreGauge, WeightTrajectory } from "./approved-report-charts";
+import { CachexiaContinuum, PhaseTimeline, ScoreGauge, WeightTrajectory, type CycleChartRow } from "./approved-report-charts";
 import { approvedReportBibliography, supplementCitationId, type ReportBibliography } from "./approved-report-references";
 import { compatibleRuleFoodExamples } from "./approved-report-diet";
 import { metricText, productBenefits, reportAge, reportDate, reportProductCatalogEntry, weightChange } from "./generated-report-format";
@@ -442,14 +442,35 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
   report: GeneratedReport; refs: ReportBibliography; immunotherapyGuidanceMissing: boolean;
 }) {
   const cycle = report.reportSections?.cycle;
-  const overviewWindows = cycle?.windows ?? [];
+  const filterFood = reportFoodExamples(report);
+  const cumulativeHeading = /^Late \/ cumulative\b/iu;
+  const isCumulative = (heading: string) => cumulativeHeading.test(heading);
+  const checkpointTimingSentence = /Immune-related effects (?:of checkpoint inhibitors )?can occur at any time[^.]*\.?/iu;
+  const checkpointTiming = cycle?.overview.match(checkpointTimingSentence)?.[0];
+  const cycleOverview = cycle?.overview.replace(checkpointTimingSentence, "").trim();
+  const cumulativeEffects = cycle?.sections.flatMap(section => section.panels
+    .filter(panel => panel.guidance && isCumulative(panel.heading))
+    .map(({ heading, guidance }) => {
+      const wording = filterFood(guidance);
+      const immuneRelated = /immune-related/iu.test(wording);
+      return {
+        label: immuneRelated ? "Immune-related adverse effects"
+          : /magnesium and potassium loss/iu.test(wording) ? "Magnesium and potassium loss"
+            : /fluid retention/iu.test(wording) ? "Fluid retention" : "Late and cumulative effects",
+        classLabel: section.title,
+        period: immuneRelated && checkpointTiming ? "any time" : heading.replace(cumulativeHeading, "").trim() || heading,
+        guidance: immuneRelated && checkpointTiming ? `${wording.replace(/[.!?]?$/u, ".")} ${checkpointTiming}` : wording,
+      };
+    })) ?? [];
+  const chartRows: CycleChartRow[] = [...cumulativeEffects, ...(cycle?.windows ?? [])];
+  const firstChartDay = chartRows.some(row => "startDay" in row && row.startDay === 0) ? 0 : 1;
   const phaseOf = (heading: string) => cycle?.phases.find(({ label }) => heading === label ||
     heading.startsWith(`${label}\n`) || heading.startsWith(`${label} `))?.label;
   const actionPhases = new Set(cycle?.actions?.map(action => action.phase));
   const extraSections = cycle?.sections.flatMap(section => {
     const panels = section.panels.filter(panel => {
       const phase = phaseOf(panel.heading);
-      return panel.guidance && (!phase || actionPhases.has(phase));
+      return panel.guidance && !isCumulative(panel.heading) && (!phase || actionPhases.has(phase));
     });
     return panels.length || section.note ? [{ ...section, panels }] : [];
   }) ?? [];
@@ -464,11 +485,11 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
     <h2 className="ar-h1">{cycle ? "Cycle-day toxicity map: when to act" : "Treatment effects to watch"}</h2>
     {immunotherapyGuidanceMissing && <ImmunotherapyCoverageNote/>}
     {cycle ? <>
-      {cycle.overview && <p className="ar-lead">{cycle.overview}</p>}
-      {overviewWindows.length > 0 && <p className="ar-small ar-cycle-note">The bars show when effects may occur for the recorded drug classes.</p>}
-      {Array.from({ length: Math.ceil(overviewWindows.length / rowsPerCycleChart) }, (_, index) =>
-        <PhaseTimeline key={index} days={cycle.days}
-          windows={overviewWindows.slice(index * rowsPerCycleChart, (index + 1) * rowsPerCycleChart)}/>)}
+      {cycleOverview && <p className="ar-lead">{cycleOverview}</p>}
+      {chartRows.length > 0 && !cycleOverview && <p className="ar-small ar-cycle-note">The bars show when effects may occur for the recorded drug classes.</p>}
+      {Array.from({ length: Math.ceil(chartRows.length / rowsPerCycleChart) }, (_, index) =>
+        <PhaseTimeline key={index} days={cycle.days} firstDay={firstChartDay}
+          rows={chartRows.slice(index * rowsPerCycleChart, (index + 1) * rowsPerCycleChart)}/>)}
       <div className="ar-card-grid ar-card-grid-3 ar-cycle-phase-cards" data-ar-grid>
         {[...cycle.phases].sort((a, b) => Number(b.label === "Pre-cycle") - Number(a.label === "Pre-cycle")).map(phase => {
           const items = cycle.sections.flatMap(section => section.panels
@@ -484,9 +505,9 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
           </h3>
           {actions.length > 0 ? <ul className="ar-phase-actions">{watch.length > 0 &&
             <li className="ar-phase-watch"><b>Watch for</b> · {watch.join(", ")}</li>}{actions.map(action => <li key={action.label}>
-            <b>{action.label}</b> · {action.text} <Citations ids={action.referenceIds} refs={refs}/>
+            <b>{action.label}</b> · {filterFood(action.text)} <Citations ids={action.referenceIds} refs={refs}/>
           </li>)}</ul> : items.length > 0 && <ul>{items.map(item =>
-            <li key={`${item.id}-${item.heading}`}><b>{item.classLabel}</b> · {item.guidance}</li>)}</ul>}
+            <li key={`${item.id}-${item.heading}`}><b>{item.classLabel}</b> · {filterFood(item.guidance)}</li>)}</ul>}
           </section>;
         })}
       </div>
@@ -497,7 +518,7 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
           {section.panels.length > 0 && <table className="ar-table" aria-label={section.title}>
             <thead><tr><th style={{ width: "34%" }}>Phase</th><th>Guidance</th></tr></thead>
             <tbody>{section.panels.filter(panel => panel.guidance).map((panel, index) => <tr key={index}>
-              <td className="ar-table-lines ar-value">{panel.heading}</td><td className="ar-table-lines">{panel.guidance}</td>
+              <td className="ar-table-lines ar-value">{panel.heading}</td><td className="ar-table-lines">{filterFood(panel.guidance)}</td>
             </tr>)}</tbody>
           </table>}
         </section>)}

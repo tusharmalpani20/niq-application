@@ -233,6 +233,30 @@ export function paginateApprovedReport(root?: HTMLElement) {
       }
     };
 
+    const placeCycleChart = (container: HTMLElement) => {
+      const [axis, grid, ...rows] = Array.from(container.children);
+      if (!axis || !grid) throw new Error("Cycle chart axis missing");
+      const beginChart = () => {
+        const chart = container.cloneNode(false) as HTMLElement;
+        chart.append(axis.cloneNode(true), grid.cloneNode(true));
+        current.append(chart);
+        return chart;
+      };
+
+      let chart = beginChart();
+      for (const row of rows) {
+        chart.append(row);
+        if (fits()) continue;
+        row.remove();
+        if (chart.children.length === 2) chart.remove();
+        if (!hasContent()) throw elementTooTall();
+        current = newPage();
+        chart = beginChart();
+        chart.append(row);
+        if (!fits()) throw elementTooTall();
+      }
+    };
+
     const placeColumns = (container: HTMLElement) => {
       const columns = Array.from(container.children).map(column => {
         const [heading, ...items] = Array.from(column.children);
@@ -282,6 +306,10 @@ export function paginateApprovedReport(root?: HTMLElement) {
       }
       if (element.hasAttribute("data-ar-list") && element.children.length > 1) {
         placeList(element);
+        return;
+      }
+      if (element.hasAttribute("data-ar-cycle-chart")) {
+        placeCycleChart(element);
         return;
       }
       if (element.hasAttribute("data-ar-columns")) {

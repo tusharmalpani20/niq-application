@@ -182,47 +182,60 @@ function timingLabel({ startDay, endDay, qualifier }: CycleWindow) {
   return qualifier ? `${qualifier} ${days}` : days;
 }
 
-export function PhaseTimeline({ days, windows }: { days: Cycle["days"]; windows: CycleWindow[] }) {
-  const chartStart = 159;
-  const chartEnd = 508;
-  const startsAtZero = windows.some(window => window.startDay === 0);
-  const firstDay = startsAtZero ? 0 : 1;
-  const step = (chartEnd - chartStart) / (days - firstDay + 1);
-  const position = (day: number) => chartStart + (day - firstDay) * step;
+export type CycleChartRow = CycleWindow | { label: string; classLabel: string; period: string; guidance: string };
+
+export function PhaseTimeline({ days, firstDay, rows }: { days: Cycle["days"]; firstDay: 0 | 1; rows: CycleChartRow[] }) {
+  const step = 100 / (days - firstDay + 1);
+  const position = (day: number) => (day - firstDay) * step;
   const ticks = [...new Set([firstDay, ...Array.from({ length: Math.floor(days / 3) }, (_, i) => 3 * (i + 1)), days])];
-  const rowHeight = 25;
-  const height = 23 + windows.length * rowHeight;
-  return <svg className="ar-chart ar-phase-chart" viewBox={`0 0 515 ${height}`} role="img" aria-label={windows.map(window => `${window.label}: ${timingLabel(window)}`).join(", ")}>
-    {ticks.map(day => {
-      const x = position(day) + step / 2;
-      return <g key={day}>
-        <line x1={x} x2={x} y1="17" y2={height - 6} stroke="#d9e4e6" strokeWidth=".6"/>
-        <text x={x} y="11" textAnchor="middle" fontSize="7" fill="#46606a">D{day}</text>
-      </g>;
-    })}
-    {windows.map((window, index) => {
-      const { label, classLabel, phase, startDay, endDay } = window;
-      const mark = toxicityMarks.find(item => item.match.test(label));
-      const ink = mark?.color ?? phaseColors[phase] ?? "#1f7f82";
-      const x = position(startDay);
-      const width = (endDay - startDay + 1) * step;
-      const y = 19 + index * rowHeight;
-      const windowLabel = timingLabel(window);
-      const labelWidth = windowLabel.length * 4 + 8;
-      const fitsInside = width >= labelWidth;
-      const labelToRight = !fitsInside && chartEnd - (x + width) >= labelWidth;
-      const labelX = fitsInside ? x + 5 : labelToRight ? x + width + 4 : x - 4;
-      return <g key={index}>
-        <foreignObject x="0" y={y - 2} width={chartStart - 6} height={rowHeight}>
+  const description = rows.map(row => "guidance" in row
+    ? `${row.label}, ${row.classLabel}, ${row.period}: ${row.guidance}`
+    : `${row.label}: ${timingLabel(row)}`).join(", ");
+  return <div className="ar-phase-chart" data-ar-cycle-chart role="img" aria-label={description}>
+    <div className="ar-phase-chart-axis">
+      {ticks.map(day => <span key={day} style={{ left: `${position(day) + step / 2}%` }}>D{day}</span>)}
+    </div>
+    <div className="ar-phase-chart-grid" aria-hidden="true">
+      {ticks.map(day => <span key={day} style={{ left: `${position(day) + step / 2}%` }}/>)}
+    </div>
+    {rows.map((row, index) => {
+      const mark = toxicityMarks.find(item => item.match.test(row.label));
+      if ("guidance" in row) {
+        const immune = /immune-related/i.test(row.label);
+        const fluid = /fluid|magnesium/i.test(row.label);
+        const icon = immune ? "groupViolet" : fluid ? "fluid" : mark?.icon ?? "cyclePreparation";
+        const ink = immune ? "#d8cfea" : fluid ? "#8abcbc" : "#d6e8e8";
+        return <div key={index} className="ar-phase-chart-row ar-phase-chart-across">
           <div className="ar-window-label">
-            <ReportIcon name={mark?.icon ?? "cyclePreparation"}/>
-            <div><strong>{label}</strong><span>{classLabel}</span></div>
+            <ReportIcon name={icon}/>
+            <div><strong>{row.label}</strong><span>{row.classLabel} · {row.period}</span></div>
           </div>
-        </foreignObject>
-        <rect x={x} y={y} width={width} height="19" rx="8" fill={ink}/>
-        <text x={labelX} y={y + 13} textAnchor={fitsInside || labelToRight ? "start" : "end"}
-          fontSize="7" fontWeight="600" fill={fitsInside ? "#fff" : ink}>{windowLabel}</text>
-      </g>;
+          <div className="ar-phase-chart-wide-bar" style={{ backgroundColor: ink }}>{row.guidance}</div>
+        </div>;
+      }
+
+      const { label, classLabel, phase, startDay, endDay } = row;
+      const ink = mark?.color ?? phaseColors[phase] ?? "#1f7f82";
+      const left = position(startDay);
+      const width = (endDay - startDay + 1) * step;
+      const windowLabel = timingLabel(row);
+      const labelWidth = (windowLabel.length * 4 + 8) / 349 * 100;
+      const fitsInside = width >= labelWidth;
+      const labelToRight = !fitsInside && 100 - (left + width) >= labelWidth;
+      const labelX = fitsInside ? left + 1.4 : labelToRight ? left + width + 1.2 : left - 1.2;
+      return <div key={index} className="ar-phase-chart-row">
+        <div className="ar-window-label">
+          <ReportIcon name={mark?.icon ?? "cyclePreparation"}/>
+          <div><strong>{label}</strong><span>{classLabel}</span></div>
+        </div>
+        <div className="ar-phase-chart-track">
+          <span className="ar-phase-chart-bar" style={{ left: `${left}%`, width: `${width}%`, backgroundColor: ink }}/>
+          <span className="ar-phase-chart-timing" style={{
+            left: `${labelX}%`, color: fitsInside ? "#fff" : ink,
+            transform: fitsInside || labelToRight ? undefined : "translateX(-100%)",
+          }}>{windowLabel}</span>
+        </div>
+      </div>;
     })}
-  </svg>;
+  </div>;
 }

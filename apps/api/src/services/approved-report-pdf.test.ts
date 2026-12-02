@@ -438,8 +438,9 @@ test("Assess fits the interpretation on the same page as the chart, criteria and
 });
 
 test("the cycle map prints supplied actions with citations and retains the matching class detail", async () => {
+  const checkpointTiming = "Immune-related effects of checkpoint inhibitors can occur at any time and are not determined by cycle length.";
   const cycle = approvedReportSectionsSchema.shape.cycle.parse({
-    days: 21, overview: "", referenceIds: ["drug:1"],
+    days: 21, overview: `Timing varies by regimen. ${checkpointTiming}`, referenceIds: ["drug:1"],
     phases: [{ label: "Hot zone", startDay: 1, endDay: 6 }, { label: "Nadir", startDay: 7, endDay: 14 },
       { label: "Pre-cycle", startDay: 15, endDay: 21 }],
     windows: [
@@ -454,6 +455,13 @@ test("the cycle map prints supplied actions with citations and retains the match
       { heading: "Pre-cycle\nD-7 to D0 (D15–21 of previous cycle)", guidance: "Toxicities: Steroid-premedication hyperglycaemia (D0–2)" },
       { heading: "Hot zone D1–D6", guidance: "Toxicities: Nausea" },
       { heading: "Nadir\nD7–D14", guidance: "Toxicities: Neutropenia" },
+      { heading: "Late / cumulative\nacross cycles", guidance: "Toxicities: Persistent neuropathy." },
+    ] }, { id: "antimetabolites", title: "Antimetabolites", panels: [
+      { heading: "Late / cumulative D15–D21 and across cycles", guidance: "Toxicities: Persistent diarrhoea and cumulative myelosuppression." },
+    ] }, { id: "platinum", title: "Platinum agents", panels: [
+      { heading: "Late / cumulative across cycles", guidance: "Toxicities: Neuropathy, magnesium and potassium loss, anaemia, renal effects" },
+    ] }, { id: "checkpoint", title: "Checkpoint inhibitors", panels: [
+      { heading: "Late / cumulative across cycles", guidance: "Toxicities: Immune-related colitis, thyroid dysfunction, hepatitis, diabetes, pneumonitis, myocarditis" },
     ] }],
   });
   const html = await renderGeneratedReportHtml({
@@ -464,6 +472,16 @@ test("the cycle map prints supplied actions with citations and retains the match
   expect(page.indexOf("Pre-cycle · Before dosing")).toBeLessThan(page.indexOf("Hot zone (D1–D6)"));
   expect(page).toContain("Hot zone (D1–D6)");
   expect(page).toContain("Nadir (D7–D14)");
+  expect(page).not.toContain("ar-cycle-cumulative");
+  expect(page.indexOf("ar-phase-chart-across")).toBeLessThan(page.indexOf("ar-phase-chart-track"));
+  expect(page).toContain("<span>Taxanes · across cycles</span>");
+  expect(page).toContain("<span>Antimetabolites · D15–D21 and across cycles</span>");
+  expect(page).toContain("<strong>Magnesium and potassium loss</strong>");
+  expect(page).toContain("<strong>Immune-related adverse effects</strong>");
+  expect(page).toContain("<span>Checkpoint inhibitors · any time</span>");
+  expect(page).toContain('<p class="ar-lead">Timing varies by regimen.</p>');
+  expect(page).toContain(`pneumonitis, myocarditis. ${checkpointTiming}</div>`);
+  expect(page).not.toContain("Persistent neuropathy: D");
   expect(page).toContain("Nausea and vomiting: D1–D5 peak");
   expect(page).toContain("Taste change: D2–D14");
   expect(page).toContain("Mucositis and diarrhoea: D5–D12");
@@ -524,10 +542,16 @@ test("a 21-day timeline and two drug-class guides fit on the same printed page",
     await page.evaluate(paginateApprovedReport, undefined);
     const anticipate = page.locator('[data-report-title="B. Anticipate"]');
     expect(await anticipate.count()).toBe(1);
-    expect(await anticipate.locator(".ar-window-label strong").count()).toBe(8);
+    expect(await anticipate.locator(".ar-phase-chart-row").count()).toBe(10);
+    expect(await anticipate.locator(".ar-phase-chart-row:not(.ar-phase-chart-across)").count()).toBe(8);
     expect(await anticipate.locator(".ar-phase-actions li").count()).toBe(9);
     expect(await anticipate.locator(".ar-cycle-section h3").allTextContents()).toEqual(classes);
-    expect(await anticipate.locator(".ar-cycle-section tbody td:nth-child(2)").allTextContents()).toEqual(Array(8).fill(guidance));
+    expect(await anticipate.locator(".ar-phase-chart-across .ar-window-label > div > span").allTextContents())
+      .toEqual(classes.map(classLabel => `${classLabel} · across cycles`));
+    expect(await anticipate.locator(".ar-phase-chart-wide-bar").allTextContents()).toEqual([guidance, guidance]);
+    expect(await anticipate.locator(".ar-phase-chart").first().locator(".ar-phase-chart-row").first().getAttribute("class"))
+      .toContain("ar-phase-chart-across");
+    expect(await anticipate.locator(".ar-cycle-section tbody td:nth-child(2)").allTextContents()).toEqual(Array(6).fill(guidance));
     expect(await anticipate.locator('a[href="#ar-ref-1"]').count()).toBe(10);
   } finally {
     await browser.close();

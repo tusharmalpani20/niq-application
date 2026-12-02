@@ -190,7 +190,20 @@
 .niq-approved-report .ar-red-grid .ic svg > g > circle { fill: #b8433b; }
 .niq-approved-report .ar-red-grid .ic svg [stroke="#b8433b"] { stroke: #fff; }
 .niq-approved-report .ar-red-grid .ic svg > g > g [fill="#b8433b"] { fill: #fff; }
-.niq-approved-report .ar-phase-chart { margin-top: 6pt; }
+/* The first column holds effect names and the second column shares one day axis. */
+.niq-approved-report .ar-phase-chart { position: relative; margin-top: 6pt; padding-right: 1.36%; }
+.niq-approved-report .ar-phase-chart-axis,
+.niq-approved-report .ar-phase-chart-grid { position: relative; margin-left: 31.3%; }
+.niq-approved-report .ar-phase-chart-axis { height: 14pt; color: var(--slate); font-size: 7pt; }
+.niq-approved-report .ar-phase-chart-axis span { position: absolute; transform: translateX(-50%); }
+.niq-approved-report .ar-phase-chart-grid { position: absolute; inset: 13pt 1.36% 0 0; pointer-events: none; }
+.niq-approved-report .ar-phase-chart-grid span { position: absolute; inset-block: 0; border-left: .6pt solid var(--rule); }
+.niq-approved-report .ar-phase-chart-row { position: relative; display: grid; grid-template-columns: 31.3% minmax(0, 1fr); align-items: center; min-height: 20pt; }
+.niq-approved-report .ar-phase-chart-across { padding-block: 2pt; }
+.niq-approved-report .ar-phase-chart-track { position: relative; min-height: 17pt; }
+.niq-approved-report .ar-phase-chart-bar { position: absolute; inset-block: 0; border-radius: 8pt; }
+.niq-approved-report .ar-phase-chart-timing { position: absolute; top: 0; font: 600 7pt/17pt var(--ar-sans); white-space: nowrap; }
+.niq-approved-report .ar-phase-chart-wide-bar { padding: 3pt 7pt; border-radius: 8pt; color: var(--navy); font: 600 7pt/9pt var(--ar-sans); overflow-wrap: anywhere; }
 .niq-approved-report .ar-cycle-note { margin-top: 10pt; }
 .niq-approved-report .ar-lead + .ar-cycle-note,
 .niq-approved-report .ar-cycle-details + .ar-cycle-note,
@@ -365,9 +378,9 @@
     inset: 44pt 40pt 56pt;
   }
 }
-.niq-approved-report .ar-window-label { display: flex; align-items: center; gap: 5px; min-height: 21px; color: var(--navy); font: 700 8px/8px var(--ar-sans); padding-right: 4px; }
-.niq-approved-report .ar-window-label .ic svg { height: 16px; width: 16px; }
-.niq-approved-report .ar-window-label div span { display: block; color: var(--slate); font-size: 6.7px; font-weight: 400; }
+.niq-approved-report .ar-window-label { display: flex; align-items: center; gap: 5pt; min-height: 17pt; color: var(--navy); font: 700 8pt/9pt var(--ar-sans); padding-right: 4pt; }
+.niq-approved-report .ar-window-label .ic svg { height: 16pt; width: 16pt; }
+.niq-approved-report .ar-window-label div span { display: block; color: var(--slate); font-size: 6.7pt; font-weight: 400; }
 
 /* CSS dimensions match the A4 print renderer. Scaling the outer browser canvas
    afterwards preserves the printable line wrapping and page breaks. */
