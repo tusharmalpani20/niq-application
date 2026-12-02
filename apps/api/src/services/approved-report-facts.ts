@@ -27,25 +27,33 @@ const foodAliases: Readonly<Record<string, ReportFoodExclusion | undefined>> = {
 const restrictionName = (value: string) => value.normalize("NFKC").toLowerCase()
   .replace(/[’‘]/gu, "'").replace(/[_-]+/gu, " ").replace(/\s+/gu, " ").trim();
 
+function restrictionDetails(value: FormAnswers[string] | undefined): string[] {
+  const entries = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,;\n]/u) : [];
+  return entries.map(restrictionName).filter(Boolean);
+}
+
 /** Normalize recognised restrictions locally. Free-text answers never cross the report boundary. */
 export function reportedFoodRestrictions(answers: FormAnswers): NonNullable<ReportFacts["foodRestrictions"]> {
   const recorded = answers.intolerances;
   const selected = Array.isArray(recorded) ? recorded : typeof recorded === "string" && recorded.trim() ? [recorded] : [];
-  const details = typeof answers.allergy_details === "string" ? answers.allergy_details.trim() : "";
-  const flag = typeof answers.has_intolerance === "string" ? restrictionName(answers.has_intolerance) : "";
+  const allergies = restrictionDetails(answers.allergy_details);
+  const intolerances = restrictionDetails(answers.intolerance_details);
+  const flag = typeof answers.has_intolerance === "string" ? restrictionName(answers.has_intolerance).replace(/^has intolerance /u, "") : "";
   const unresolved: NonNullable<ReportFacts["foodRestrictions"]> = { status: "unresolved", exclusions: [] };
-  if (flag === "no" || flag === "has intolerance no") {
-    return selected.length || details ? unresolved : { status: "none_reported", exclusions: [] };
+  const hasRestrictions = selected.length > 0 || allergies.length > 0 || intolerances.length > 0;
+  if (flag === "no") {
+    return hasRestrictions ? unresolved : { status: "none_reported", exclusions: [] };
   }
-  if (!flag && !selected.length && !details) return { status: "unknown", exclusions: [] };
+  if (flag === "unknown" || flag === "not sure") return hasRestrictions ? unresolved : { status: "unknown", exclusions: [] };
+  if (!flag && !hasRestrictions) return { status: "unknown", exclusions: [] };
   const options = selected.map(value => restrictionName(value).replace(/^intolerances? /u, ""));
-  const specific = options.includes("specific") || options.includes("specific food allergy");
-  const names = [
-    ...options.filter(value => value !== "specific" && value !== "specific food allergy"),
-    ...(details ? details.split(/[,;\n]/u).map(restrictionName) : []),
-  ];
+  const allergyChoices = ["specific", "specific food allergy", "other allergy"];
+  const intoleranceChoice = "other intolerance";
+  if ((options.some(option => allergyChoices.includes(option)) && !allergies.length)
+    || (options.includes(intoleranceChoice) && !intolerances.length)) return unresolved;
+  const names = [...options.filter(value => !allergyChoices.includes(value) && value !== intoleranceChoice), ...allergies, ...intolerances];
   const exclusions = names.map(name => Object.hasOwn(foodAliases, name) ? foodAliases[name] : undefined);
-  if ((specific && !details) || !exclusions.length || exclusions.some(exclusion => !exclusion)) {
+  if (!exclusions.length || exclusions.some(exclusion => !exclusion)) {
     return unresolved;
   }
   return { status: "recorded", exclusions: [...new Set(exclusions.filter(exclusion => exclusion !== undefined))] };
@@ -89,7 +97,7 @@ export function missingApprovedReportInputs(facts: Pick<ReportFacts,
   const missing: string[] = [];
   if (facts.weightSixMonthsKg === undefined) missing.push("six-month weight");
   const asksAboutFoodRestrictions = manifest.sections.some(section => section.fields.some(field =>
-    ["has_intolerance", "intolerances", "allergy_details"].includes(field.id)));
+    ["has_intolerance", "intolerances", "allergy_details", "intolerance_details"].includes(field.id)));
   if (asksAboutFoodRestrictions && facts.foodRestrictions?.status === "unknown") missing.push("food allergy status");
   if (facts.cycleDays === undefined && facts.treatmentTypeIds.includes(chemotherapyOption) && !facts.drugClassIds.includes("other")) {
     missing.push("chemotherapy cycle length");

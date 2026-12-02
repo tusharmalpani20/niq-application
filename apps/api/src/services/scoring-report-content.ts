@@ -1,5 +1,5 @@
 import { scoringServiceUrl } from "./scoring-service-url";
-import { APPROVED_REPORT_FORMAT, approvedReportEditorialSchema, approvedReportSectionsSchema } from "@niq/application-contracts";
+import { APPROVED_REPORT_FORMAT, approvedReportEditorialSchema, approvedReportSectionsSchema, type ApprovedFoodExclusion } from "@niq/application-contracts";
 import { z } from "zod";
 import type { AssessmentScoringTransport } from "./assessment-scoring";
 
@@ -86,10 +86,7 @@ export const scoringReportContentSchema = z.object({
 });
 export type ScoringReportContent = z.infer<typeof scoringReportContentSchema>;
 
-export type ReportFoodExclusion =
-  | "milk" | "lactose" | "gluten" | "wheat" | "soy" | "egg" | "fish" | "shellfish" | "peanut" | "tree_nut" | "sesame"
-  | "lentils" | "mung_bean" | "chickpea" | "pea" | "rice" | "oats" | "pumpkin" | "carrot" | "green_bean" | "chicken"
-  | "potato" | "banana" | "spinach" | "zucchini" | "butternut_squash" | "quinoa";
+export type ReportFoodExclusion = ApprovedFoodExclusion;
 
 export type ReportFacts = {
   ageYears?: number;
@@ -108,8 +105,9 @@ export type ReportFacts = {
   };
   treatmentTypeIds: string[]; drugClassIds: string[]; confirmedToxicityIds: string[];
   assessmentAnswers?: {
+    stage?: string;
     gastrointestinal_symptoms?: string[]; dietary_symptoms?: string[]; appetite_status?: string; functional_capacity?: string;
-    previous_weight_kg?: number; current_weight_kg?: number;
+    previous_weight_kg?: number; current_weight_kg?: number; dietary_intake?: string;
   };
   coMorbidityIds?: string[]; cancerTypeId?: string; treatmentStatusId?: string;
   dietPreferenceId?: "vegetarian" | "non_vegetarian" | "eggetarian" | "jain";

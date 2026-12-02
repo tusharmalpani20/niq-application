@@ -265,6 +265,19 @@ test("C. Act uses only recorded, recognized food restrictions and distinguishes 
   expect(reportedFoodRestrictions({ has_intolerance: "no", allergy_details: "peanuts" })).toEqual({ status: "unresolved", exclusions: [] });
 });
 
+test("C. Act normalizes multiple recorded allergies and intolerances without exposing write-ins", () => {
+  expect(reportedFoodRestrictions({
+    has_intolerance: "yes", intolerances: ["lactose", "other_allergy", "other_intolerance"],
+    allergy_details: ["Fish", "peanuts"], intolerance_details: ["Soya", "lactose"],
+  })).toEqual({ status: "recorded", exclusions: ["lactose", "fish", "peanut", "soy"] });
+  expect(reportedFoodRestrictions({ has_intolerance: "unknown" })).toEqual({ status: "unknown", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "unknown", intolerances: ["lactose"] })).toEqual({ status: "unresolved", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "yes", intolerances: ["other_intolerance"], allergy_details: ["fish"] }))
+    .toEqual({ status: "unresolved", exclusions: [] });
+  expect(reportedFoodRestrictions({ has_intolerance: "yes", intolerances: ["other_allergy"], allergy_details: ["fish", "unmapped food mix"] }))
+    .toEqual({ status: "unresolved", exclusions: [] });
+});
+
 test("v2 care-plan passages are required, cleaned, and kept separate from older saved reports", () => {
   const current = structuredClone(packet) as any;
   current.schemaVersion = 2;
@@ -349,12 +362,13 @@ test("toxicity options request binds the reviewed result and only sends selected
   expect(result.options[0]?.classLabel).toBe("Taxanes");
 });
 
-test("only allowlisted structured symptom answers and weights cross to Scoring", () => {
+test("only allowlisted structured stage, symptom, dietary intake and weight answers cross to Scoring", () => {
   expect(reportToxicityAnswers({
+    stage: "stage_metastatic",
     gastrointestinal_symptoms: ["nausea", "vomiting"], dietary_symptoms: ["fatigue"], appetite_status: "reduced",
-    previous_weight_kg: 68, current_weight_kg: 68.1, free_text: "private patient narrative",
-  } as any)).toEqual({ gastrointestinal_symptoms: ["nausea", "vomiting"], dietary_symptoms: ["fatigue"],
-    appetite_status: "reduced", previous_weight_kg: 68, current_weight_kg: 68.1 });
+    previous_weight_kg: 68, current_weight_kg: 68.1, dietary_intake: "dietary_intake_reduced", free_text: "private patient narrative",
+  } as any)).toEqual({ stage: "stage_metastatic", gastrointestinal_symptoms: ["nausea", "vomiting"], dietary_symptoms: ["fatigue"],
+    appetite_status: "reduced", previous_weight_kg: 68, current_weight_kg: 68.1, dietary_intake: "dietary_intake_reduced" });
 });
 
 test("report keeps available Vital IQ details and excludes unknown or missing provider fields", () => {

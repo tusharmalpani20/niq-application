@@ -3,6 +3,7 @@ import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFace
 import { chromium } from "playwright-core";
 import sharp from "sharp";
 import { paginateApprovedReport, waitForApprovedReportMedia } from "../../../web/src/features/assessments/approved-report-pagination";
+import { compatibleRuleFoodExamples } from "../../../web/src/features/assessments/approved-report-diet";
 import { renderGeneratedReportHtml, renderGeneratedReportPdf } from "./report-pdf";
 
 const veryLongGuidance = Array.from({ length: 9 }, () => "Retain the approved care guidance and each condition attached to the advice.").join(" ");
@@ -204,6 +205,27 @@ test("At a Glance shows explicit owner chips and retains complete rule actions a
   expect(glance).toContain("Follow local protocol.");
   expect(glance.match(/class="ar-chip[^"]*"/g)).toHaveLength(2);
   expect(glance).not.toContain("Patient and care team");
+});
+
+test("rule food examples respect recorded restrictions without losing an approved action", () => {
+  const filter = (text: string) => compatibleRuleFoodExamples(text, "Vegetarian", ["lactose", "soy"]);
+  expect(filter("Choose soft foods (curd rice, banana, tofu) if tolerated.")).toBe("Choose soft foods (banana) if tolerated.");
+  expect(filter("DIETITIAN: ORS; soluble-fibre foods (banana, rice, curd, oats)."))
+    .toBe("DIETITIAN: ORS; soluble-fibre foods (banana, rice, oats).");
+  expect(filter("Include a protein source (dal, paneer, curd, sprouts, milk)."))
+    .toBe("Include a protein source (dal, sprouts).");
+  expect(filter("Include rice, banana and curd (if tolerated).")).toBe("Include rice, banana (if tolerated).");
+  expect(filter("Include curd rice, banana, moong dal soup.")).toBe("Include banana, moong dal soup.");
+  expect(filter("Soy milk, tofu, dal.")).toBe("dal.");
+  expect(filter("Fortify foods with ingredients such as milk powder, paneer, curd and eggs, as tolerated."))
+    .toBe("Fortify foods with ingredients, as tolerated.");
+  expect(filter("Mucositis: Recommend soft, moist and non-spicy foods such as curd rice, mashed banana and moong dal soup."))
+    .toBe("Mucositis: Recommend soft, moist and non-spicy foods such as mashed banana and moong dal soup.");
+  expect(filter("Diarrhoea: oral rehydration solution. Include rice, banana, curd, apple. limit fried and high-fat foods."))
+    .toBe("Diarrhoea: oral rehydration solution. Include rice, banana, apple. limit fried and high-fat foods.");
+  expect(compatibleRuleFoodExamples("Fortify soft foods (milk, curd, ghee, nut paste, egg).", "Vegetarian", ["milk"]))
+    .toBe("Fortify soft foods (nut paste).");
+  expect(filter("Avoid milk and soy.")).toBe("Avoid milk and soy.");
 });
 
 test("rule examples suit the recorded diet in At a Glance and the clinician reckoner", async () => {

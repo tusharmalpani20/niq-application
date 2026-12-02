@@ -12,9 +12,16 @@ const range = z.object({ min: z.number().nonnegative(), max: z.number().nonnegat
   .refine(({ min, max }) => min <= max, "Target bounds must be ordered");
 const target = z.object({ perKg: range, perDay: range });
 const foodGuideItem = z.object({ text: z.string().trim().min(1).max(240), sourceId: id });
+const reportFoodExclusions = [
+  "milk", "lactose", "gluten", "wheat", "soy", "egg", "fish", "shellfish", "peanut", "tree_nut", "sesame",
+  "lentils", "mung_bean", "chickpea", "pea", "rice", "oats", "pumpkin", "carrot", "green_bean", "chicken",
+  "potato", "banana", "spinach", "zucchini", "butternut_squash", "quinoa",
+] as const;
+export type ApprovedFoodExclusion = typeof reportFoodExclusions[number];
 
 const approvedFoodGuideSchema = z.object({
   allergyStatus: z.enum(["none_reported", "recorded", "unknown", "unresolved"]),
+  exclusions: z.array(z.enum(reportFoodExclusions)).max(reportFoodExclusions.length).optional(),
   plateGroups: z.array(z.object({
     id: z.enum(["protein", "starch", "vegetables"]),
     label: z.string().trim().min(1).max(80),
@@ -103,9 +110,18 @@ export const approvedReportSectionsSchema = z.object({
     bmi: z.number().positive(),
     ageYears: z.number().int().min(0).max(130),
   }).optional(),
+  glimCriteria: z.object({
+    inflammation: z.enum(["met", "likely", "not_recorded"]),
+    muscleMass: z.enum(["met", "not_recorded"]),
+    foodIntake: z.enum(["met", "normal", "not_recorded"]),
+  }).optional(),
   cachexia: z.object({
     band: z.enum(["at_risk", "pre_cachexia", "cachexia", "refractory"]),
     lossPercent,
+    cutoffs: z.object({
+      from: z.number().positive().max(100),
+      through: z.number().positive().max(100),
+    }).refine(cutoffs => cutoffs.from < cutoffs.through).optional(),
   }).optional(),
   weightProjection: z.object({
     horizonDays: z.literal(14),

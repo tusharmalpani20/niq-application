@@ -281,13 +281,17 @@ export function reportProductCatalog(content: ScoringReportContent): NonNullable
 export function reportToxicityAnswers(answers: FormAnswers): NonNullable<ReportFacts["assessmentAnswers"]> {
   const gastrointestinal = list(answers.gastrointestinal_symptoms);
   const dietary = list(answers.dietary_symptoms);
+  const dietaryIntake = value(answers.dietary_intake);
+  const stage = value(answers.stage);
   const appetite = value(answers.appetite_status);
   const functionalCapacity = value(answers.functional_capacity);
   const previous = positive(answers.previous_weight_kg);
   const current = positive(answers.current_weight_kg);
   return {
+    ...(stage ? { stage } : {}),
     ...(gastrointestinal.length ? { gastrointestinal_symptoms: gastrointestinal } : {}),
     ...(dietary.length ? { dietary_symptoms: dietary } : {}),
+    ...(dietaryIntake ? { dietary_intake: dietaryIntake } : {}),
     ...(appetite ? { appetite_status: appetite } : {}),
     ...(functionalCapacity ? { functional_capacity: functionalCapacity } : {}),
     ...(previous !== null ? { previous_weight_kg: previous } : {}),
