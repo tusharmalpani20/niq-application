@@ -92,7 +92,11 @@ test("approved report print assets and HTML share all sections and keep branding
   expect(html).toContain('data:image/svg+xml;base64,');
   expect(html).toContain("data:font/woff2;base64,");
   expect(html).toContain("Knowledge Partner");
-  expect(html).toContain("Issued by Fixture Clinic, Fixture Facility");
+  expect(html).toContain("<title>Nutritional Assessment Report</title>");
+  expect(html).toContain("<h1>Nutritional<br/><span>Assessment Report</span></h1>");
+  expect(html).toContain("Issued by Fixture Clinic, Fixture Facility · Assessed on 27 Nov 2026");
+  expect(html.match(/Assessed on /g)).toHaveLength(1);
+  expect(html).not.toContain("Issued 28 Nov 2026");
   for (const name of ["nutra-iq-logo.png", "eioms-logo.png"]) {
     const logo = await Bun.file(new URL(`../../../web/public/${name}`, import.meta.url)).arrayBuffer();
     expect(html).toContain(`data:image/png;base64,${Buffer.from(logo).toString("base64")}`);
@@ -196,8 +200,18 @@ test("At a Glance shows explicit owner chips and retains complete rule actions a
   const reportEditorial = approvedReportEditorialSchema.parse({
     priorities: [{ title: "Mouth discomfort", why: "Makes eating harder.", action, evidenceIds: ["possible:toxicity:test"] }],
   });
-  const html = await renderGeneratedReportHtml({ ...report, reportEditorial }, brand);
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    clinicalFacts: [
+      { label: "Current treatment", value: "Chemotherapy (Cytotoxic)" },
+      { label: "Drug class", value: "Taxanes" },
+    ],
+    reportEditorial,
+  }, brand);
   const glance = html.split('data-report-title="At a Glance"')[1]!.split('data-report-title="Vital IQ"')[0]!;
+  expect(glance).toContain("Priorities for this assessment");
+  expect(glance).toContain("Chemotherapy (Cytotoxic)");
+  expect(glance).not.toContain("Taxanes");
   expect(glance).toContain("Possible effect");
   expect(glance).toContain("MUCOSITIS · SORE MOUTH");
   expect(glance).toContain('<span class="ar-chip">Oncologist</span> Optimise the treatment plan if symptoms worsen.');

@@ -38,6 +38,12 @@ function clinicalFact(report: GeneratedReport, label: string) {
   return report.clinicalFacts?.find(fact => fact.label.toLowerCase() === label.toLowerCase())?.value;
 }
 
+function reportFoodExamples(report: GeneratedReport) {
+  const diet = clinicalFact(report, "Diet Preference");
+  const exclusions = report.reportEditorial?.foodGuide?.exclusions;
+  return (text: string) => compatibleRuleFoodExamples(text, diet, exclusions);
+}
+
 function sentenceList(value: string | undefined) {
   return (value ?? "").split(/\r?\n/).map(line => line.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
 }
@@ -57,7 +63,7 @@ function Panel({ title, text, icon, tone }: { title: string; text: string | unde
 }
 
 function Cover({ report, organizationName }: { report: GeneratedReport; organizationName: string }) {
-  const issuedAt = report.approvedAt ?? report.generatedAt;
+  const assessedOn = report.assessment.completedAt;
   const hospital = organizationName.trim();
   const facility = report.assessment.facilityName?.trim();
   const source = [hospital, facility?.toLowerCase() === hospital.toLowerCase() ? undefined : facility]
@@ -72,21 +78,21 @@ function Cover({ report, organizationName }: { report: GeneratedReport; organiza
       </div>
     </div>
     <div className="ar-cover-title">
-      <h1>NIQ Proactive Nutrition<br/>&amp; <span>Toxicity Report</span></h1>
+      <h1>Nutritional<br/><span>Assessment Report</span></h1>
       <p>Nutra-IQ is a proprietary nutrition protocol that helps prevent malnutrition in people with cancer.</p>
     </div>
     <img className="ar-cover-dna" src={`${artworkRoot}/dna.svg`} alt=""/>
     <div className="ar-cover-details">
       <p><strong>{report.patient.displayName}</strong> · {report.assessment.reference} · {report.patient.reference}</p>
-      {(source || issuedAt) && <p>{[source && `Issued by ${source}`, issuedAt && reportDate(issuedAt)].filter(Boolean).join(" · ")}</p>}
+      {(source || assessedOn) && <p>{[source && `Issued by ${source}`, assessedOn && `Assessed on ${reportDate(assessedOn)}`].filter(Boolean).join(" · ")}</p>}
     </div>
   </section>;
 }
 
-function ReportPage({ title, index, report, children, fridge }: {
-  title: string; index: number; report: GeneratedReport; children: ReactNode; fridge?: boolean;
+function ReportPage({ title, index, report, children }: {
+  title: string; index: number; report: GeneratedReport; children: ReactNode;
 }) {
-  return <section className={`ar-page${fridge ? " ar-fridge" : ""}`} aria-label={title} data-report-title={title}>
+  return <section className={title === "A. Assess" ? "ar-page ar-assess-page" : "ar-page"} aria-label={title} data-report-title={title}>
     <div className="ar-page-body">{children}</div>
     <footer className="ar-foot"><span>{report.patient.displayName} · {report.assessment.reference}</span><span className="ar-foot-number">{index}</span></footer>
   </section>;
@@ -192,23 +198,30 @@ function RulePriorityActions({ action }: { action: string }) {
   </div>;
 }
 
-function AtAGlance({ report, organizationName, completion }: { report: GeneratedReport; organizationName: string; completion: number | null }) {
+function AtAGlance({ report, completion }: { report: GeneratedReport; completion: number | null }) {
   const age = reportAge(report.patient.dateOfBirth, report.assessment.completedAt);
   const diet = clinicalFact(report, "Diet Preference");
   const bmi = assessedMetric(report, "bmi");
   const bodyFat = report.metrics.find(item => item.source === "face_scan" && item.id === "body_fat");
   const planned = clinicalFact(report, "Planned treatment");
-  const treatment = [planned || clinicalFact(report, "Current treatment"), clinicalFact(report, "Drug class")].filter(Boolean).join(" · ");
+  const treatment = planned || clinicalFact(report, "Current treatment");
   const diagnosis = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
   const conditions = clinicalFact(report, "Other conditions");
   const targets = report.reportSections?.nutritionTargets;
+  const filterFood = reportFoodExamples(report);
   const priorities = (report.reportEditorial?.priorities ?? []).flatMap(priority => {
-    const action = compatibleRuleFoodExamples(priority.action, diet);
+    const action = filterFood(priority.action);
     return action.trim() ? [{ ...priority, action }] : [];
   });
+  const priorityHeading = report.reportSections?.cycle && !planned ? [
+    "What matters this cycle",
+    "The one thing that matters this cycle",
+    "The two things that matter this cycle",
+    "The three things that matter this cycle",
+    "The four things that matter this cycle",
+    "The five things that matter this cycle",
+  ][priorities.length] ?? "What matters this cycle" : "Priorities for this assessment";
   const rulePriorities = priorities.length > 0 && priorities.every(row => !row.owner);
-  const issuedAt = report.approvedAt ?? report.generatedAt;
-  const coverOrganization = report.assessment.facilityName || organizationName;
   return <>
     <h2 className="ar-h1">{report.reportEditorial?.headline || report.classification.label}</h2>
     <div className="ar-two ar-glance-main">
@@ -228,8 +241,7 @@ function AtAGlance({ report, organizationName, completion }: { report: Generated
       {targets && <><TargetTile targets={targets} name="energy" summarize/><TargetTile targets={targets} name="protein" summarize/></>}
     </div>
     {!!priorities.length && <div className="ar-flow-block">
-      <h3 className="ar-h2">{rulePriorities ? "Matched treatment priorities"
-        : priorities.length === 5 ? "The five things that matter this cycle" : "Priorities for this assessment"}</h3>
+      <h3 className="ar-h2">{priorityHeading}</h3>
       <table className={`ar-table ar-priority-table ar-first-col${rulePriorities ? " ar-rule-priority-table" : ""}`}>
         <colgroup><col style={{ width: "6.2%" }}/><col style={{ width: rulePriorities ? "20%" : "21.7%" }}/><col style={{ width: rulePriorities ? "30%" : "47.8%" }}/><col/></colgroup>
         <thead><tr><th aria-hidden="true"/><th>{rulePriorities ? "Possible effect" : "Priority"}</th><th>Why it matters for this patient</th><th>Action owner</th></tr></thead>
@@ -247,11 +259,6 @@ function AtAGlance({ report, organizationName, completion }: { report: Generated
     <div className="ar-glance-bottom">
       {completion !== null && <p className="ar-small">Based on an assessment {completion}% complete.</p>}
       {!!report.missingReportInputs?.length && <p className="ar-small"><b>Missing inputs</b> · {report.missingReportInputs.join(", ")}.</p>}
-      <p className="ar-small">{[
-        coverOrganization && `Issued by ${coverOrganization}`,
-        report.assessment.completedAt && `Assessed ${reportDate(report.assessment.completedAt)}`,
-        issuedAt && `Issued ${reportDate(issuedAt)}`,
-      ].filter(Boolean).join(" · ")}</p>
     </div>
   </>;
 }
@@ -531,14 +538,14 @@ function reckonerManagementText(effect: string, text: string) {
   }, []).join("\n");
 }
 
-function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasEnergyTarget: boolean, diet: string | undefined) {
-  const intervention = compatibleRuleFoodExamples(row.intervention, diet);
+function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasEnergyTarget: boolean, filterFood: (text: string) => string) {
+  const intervention = filterFood(row.intervention);
   const targetLine = row.classId === null && /^Reduced intake\s*·\s*weight loss$/iu.test(row.effect)
     ? /^([ \t]*•[ \t]*)?Energy about [^\r\n]+? kcal\/kg\/day and protein [^\r\n]+? g\/kg\/day, with (a protein source at each meal[^\r\n]*)$/imu.exec(intervention)
     : null;
   if (!targetLine) {
     if (!chosen) return reckonerManagementText(row.effect, intervention);
-    return reckonerManagementText(row.effect, compatibleRuleFoodExamples(chosen.join("\n"), diet));
+    return reckonerManagementText(row.effect, filterFood(chosen.join("\n")));
   }
 
   // Keep this rule's full instructions and use Assess as the single source for numeric targets.
@@ -554,7 +561,7 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
 }) {
   const rows = report.reportSections?.drugClassRows ?? [];
   const hasEnergyTarget = Boolean(report.reportSections?.nutritionTargets?.energy);
-  const diet = clinicalFact(report, "Diet Preference");
+  const filterFood = reportFoodExamples(report);
   const needsTextureReview = report.reportEditorial?.foodGuide?.careNotes?.some(note => note.sourceId === "assessment_swallowing") ||
     /\b(?:dysphagia|difficulty swallowing|swallowing difficulty)\b/iu.test(clinicalFact(report, "Reported symptoms") ?? "");
   const concise = new Map(report.reportEditorial?.clinicianManagement?.map(entry => [entry.rowId, entry.lines]));
@@ -600,7 +607,7 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
             <td><b className="ar-value">{row.effect}</b></td>
             <td><RiskDots count={row.riskDots}/></td>
             <td className="ar-table-lines">
-              {reckonerManagement(row, lines, hasEnergyTarget, diet)}
+              {reckonerManagement(row, lines, hasEnergyTarget, filterFood)}
               {/* The reference reckoner omits this block. The saved rules still carry the owner details.
               {row.actionOwner && <span className="ar-cell-detail ar-table-lines"><b>Action owner</b>{lines && owners.length ? ` · ${owners.join(" · ")}` : <><br/>{row.actionOwner}</>}</span>}
               */}
@@ -814,10 +821,13 @@ function warningIcon(text: string): ApprovedIllustration {
 
 function PatientPlan({ report }: { report: GeneratedReport }) {
   const plan = report.reportEditorial?.patientPlan;
-  const symptomAdvice = plan?.symptoms ?? sentenceList(report.narrative.effectsAdvice).map(text => ({ title: "", text }));
+  const filterFood = reportFoodExamples(report);
+  const symptomAdvice = (plan?.symptoms ?? sentenceList(report.narrative.effectsAdvice).map(text => ({ title: "", text })))
+    .map(item => ({ ...item, text: filterFood(item.text) })).filter(item => item.text.trim());
   const needsTextureReview = report.reportEditorial?.foodGuide?.careNotes?.some(note => note.sourceId === "assessment_swallowing");
   const careLines = needsTextureReview ? symptomAdvice.filter(({ text }) => !/\bdry foods?\b/i.test(text)) : symptomAdvice;
-  const instructions = plan?.habits.map(habit => habit.text) ?? sentenceList(report.narrative.actionSummary || report.narrative.nutritionAdvice);
+  const instructions = (plan?.habits.map(habit => habit.text) ?? sentenceList(report.narrative.actionSummary || report.narrative.nutritionAdvice))
+    .map(filterFood).filter(text => text.trim());
   if (!instructions.length && report.productPlans?.some(plan => plan.items.length))
     instructions.push("Follow the supplement plan in the Supplements section.");
   const warnings = sentenceList(report.narrative.redFlagsAdvice);
@@ -1006,8 +1016,8 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
   const productNotes = report.guidance.sections.filter(row => row.kind === "product" && !/^product plan$/i.test(row.title));
   const hasSupplements = supplementEntries.length > 0 || report.productPlans?.some(plan => plan.items.length)
     || productNotes.length > 0;
-  const pages: Array<{ title: string; content: ReactNode; fridge?: boolean }> = [
-    { title: "At a Glance", content: <AtAGlance report={report} organizationName={organizationName} completion={completion}/> },
+  const pages: Array<{ title: string; content: ReactNode }> = [
+    { title: "At a Glance", content: <AtAGlance report={report} completion={completion}/> },
     { title: "Vital IQ", content: <VitalIq report={report}/> },
     { title: "A. Assess", content: <AssessmentSection report={report}/> },
     { title: "B. Anticipate", content: <AnticipateSection report={report} refs={refs} immunotherapyGuidanceMissing={!hasReckoner && immunotherapyGuidanceMissing}/> },
@@ -1016,12 +1026,12 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
   pages.push({ title: "C. Act", content: <Foods report={report}/> });
   if (hasSupplements) pages.push({ title: "Supplements", content: <Supplements report={report} refs={refs} productNotes={productNotes} entries={supplementEntries}/> });
   pages.push(
-    { title: "Your plan in plain words", content: <PatientPlan report={report}/>, fridge: true },
+    { title: "Your plan in plain words", content: <PatientPlan report={report}/> },
     { title: "D. Monitor", content: <Monitor report={report} refs={refs}/> },
     { title: "E. Evidence", content: <Evidence refs={refs} completion={completion}/> },
   );
-  return <article className="niq-approved-report" aria-label="NIQ Proactive Nutrition and Toxicity Report">
+  return <article className="niq-approved-report" aria-label="Nutritional Assessment Report">
     <Cover report={report} organizationName={organizationName}/>
-    {pages.map((page, index) => <ReportPage key={page.title} title={page.title} index={index + 2} report={report} {...(page.fridge ? { fridge: true } : {})}>{page.content}</ReportPage>)}
+    {pages.map((page, index) => <ReportPage key={page.title} title={page.title} index={index + 2} report={report}>{page.content}</ReportPage>)}
   </article>;
 }

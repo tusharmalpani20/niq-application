@@ -39,7 +39,6 @@
   overflow: hidden;
 }
 .niq-approved-report .ar-page:last-child { margin-bottom: 0; }
-.niq-approved-report .ar-fridge { background: #f6fafa; }
 .niq-approved-report .ar-page-body { min-width: 0; }
 .niq-approved-report p { margin: 0; }
 .niq-approved-report b, .niq-approved-report strong { font-weight: 700; }

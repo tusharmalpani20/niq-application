@@ -70,7 +70,7 @@ export async function renderGeneratedReportHtml(report: GeneratedReport, brand: 
   let markup = renderToStaticMarkup(createElement(GeneratedReportPreview, { report, branding }));
   for (const [path, dataUrl] of imageData) markup = markup.replaceAll(`="/${path}"`, `="${dataUrl}"`);
   const ink = accessibleBrandInk(brand.primaryColor, ["#f6f8fb", "#eef2f6", "#ffffff"]);
-  const title = approved ? "NIQ Proactive Nutrition &amp; Toxicity Report" : "Nutritional Assessment Protocol Report";
+  const title = approved ? "Nutritional Assessment Report" : "Nutritional Assessment Protocol Report";
   return `<!doctype html><html lang="en" style="--brand-primary:${brand.primaryColor};--brand-secondary:${branding.secondaryColor};--brand-ink:${ink}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${css}</style></head><body class="cr-print-document">${markup}</body></html>`;
 }
 
