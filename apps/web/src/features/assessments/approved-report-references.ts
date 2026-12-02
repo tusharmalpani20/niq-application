@@ -1,6 +1,7 @@
 import type { ApprovedReportSections } from "@niq/application-contracts";
 
 type SourceReference = ApprovedReportSections["references"][number];
+type ReportReference = SourceReference & { preferredNumber?: number };
 type Citation = number | "P";
 export type ReportBibliography = {
   entries: Array<SourceReference & { number: number }>;
@@ -9,6 +10,10 @@ export type ReportBibliography = {
 
 export const supplementCitationId = (id: string) => `supplement:${id}`;
 const practiceReference = /^(?:drug|cycle):P$/iu;
+const internalCosmeticWorkbook = /\bNIQ[_ ]Report[_ ]Format[_ ]Cosmetic[_ ]Changes[_ ]Rule[_ ]Set(?:\s*\(\d+\))?\.xlsx\b/iu;
+const calciumReferenceNumber = 16;
+// The approved sample's Reference 16 is the publication cited by the Calcium row.
+const calciumReferenceText = "Longvah T, et al. Indian Food Composition Tables 2017. National Institute of Nutrition, Hyderabad.";
 
 // Match only verified wording variants of complete citations. A reference
 // listing an additional publication stays separate.
@@ -30,13 +35,27 @@ export function approvedReportBibliography(
 ): ReportBibliography {
   const supplements = sections?.otherSupplements;
   const citedSupplements = new Set(supplementEntries.flatMap(entry => entry.referenceIds));
-  const references: SourceReference[] = [
+  const calciumReferences = new Set(supplementEntries
+    .filter(entry => /^calcium$/i.test(entry.nutrient.trim()))
+    .flatMap(entry => entry.referenceIds));
+  const references: ReportReference[] = [
     ...(sections?.references ?? []),
-    ...(supplements?.references.filter(ref => citedSupplements.has(ref.id))
-      .map(({ id, text }) => ({ id: supplementCitationId(id), text })) ?? []),
-  ];
+    ...(supplements?.references.flatMap(reference => {
+      if (!citedSupplements.has(reference.id)) return [];
+      const isCalciumReference = calciumReferences.has(reference.id) && reference.number === String(calciumReferenceNumber);
+      // Earlier rule revisions stored the internal source note in place of the citation.
+      const text = isCalciumReference && internalCosmeticWorkbook.test(reference.text) && /\bD11\b.*\bReference 16\b/isu.test(reference.text)
+        ? calciumReferenceText : reference.text;
+      const preferredNumber = isCalciumReference && referenceKey(text) === referenceKey(calciumReferenceText) ? calciumReferenceNumber : undefined;
+      return [{ id: supplementCitationId(reference.id), text, ...(preferredNumber ? { preferredNumber } : {}) }];
+    }) ?? []),
+  ].filter(reference => !internalCosmeticWorkbook.test(reference.text));
+  const preferredNumbers = new Map(references.flatMap(reference => reference.preferredNumber
+    ? [[referenceKey(reference.text), reference.preferredNumber] as const] : []));
+  const reservedNumbers = new Set(preferredNumbers.values());
   const entriesByText = new Map<string, ReportBibliography["entries"][number]>();
   const citationsBySource = new Map<string, Citation>();
+  let nextNumber = 1;
   for (const reference of references) {
     if (practiceReference.test(reference.id)) {
       citationsBySource.set(reference.id, "P");
@@ -49,9 +68,10 @@ export function approvedReportBibliography(
       citationsBySource.set(reference.id, existing.number);
       continue;
     }
-    const number = entriesByText.size + 1;
+    while (reservedNumbers.has(nextNumber)) nextNumber++;
+    const number = preferredNumbers.get(key) ?? nextNumber++;
     entriesByText.set(key, { ...reference, number });
     citationsBySource.set(reference.id, number);
   }
-  return { entries: [...entriesByText.values()], citationsBySource };
+  return { entries: [...entriesByText.values()].sort((a, b) => a.number - b.number), citationsBySource };
 }

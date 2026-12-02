@@ -1079,11 +1079,13 @@ test("approved supplement table displays matched catalog images before the patie
       titles: [...document.querySelectorAll(".ar-page")].map(sheet => sheet.getAttribute("aria-label")),
       images: [...document.querySelectorAll<HTMLImageElement>(".ar-products-table img")].map(element => ({ alt: element.alt, width: element.naturalWidth })),
       phase: document.querySelector(".ar-product-stage[aria-current=step] b")?.textContent,
+      phaseMarkerAlignment: getComputedStyle(document.querySelector(".ar-product-current")!).justifyContent,
       schedule: document.querySelector(".ar-product-schedule")?.textContent,
       products: document.querySelector(".ar-products-table")?.textContent,
     }));
     expect(contents.images).toEqual([{ alt: "Product with image", width: 24 }]);
     expect(contents.phase).toBe("Before treatment");
+    expect(contents.phaseMarkerAlignment).toBe("center");
     expect(contents.schedule).toContain("When to start");
     expect(contents.schedule).toContain("You can start these supplements 15 days before your treatment.");
     expect(contents.products).not.toContain("15 days before");

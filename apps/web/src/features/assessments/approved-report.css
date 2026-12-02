@@ -292,7 +292,7 @@
 .niq-approved-report .ar-product-stage-post_treatment { --phase-ink: #5b4a8a; }
 .niq-approved-report .ar-product-stage > b { display: grid; place-items: center; min-height: 27pt; padding: 4pt 6pt; border-radius: 6pt; background: var(--phase-ink); color: #fff; font-size: 8.2pt; line-height: 11pt; overflow-wrap: anywhere; }
 .niq-approved-report .ar-product-stage .ar-product-stage-caption { margin: 3pt 4pt 0; color: var(--slate); font-size: 7pt; line-height: 9pt; }
-.niq-approved-report .ar-product-current { display: flex; align-items: center; gap: 5pt; margin: 5pt 3pt 0; color: #a63932; font-weight: 700; text-align: left; font-size: 7pt; line-height: 9pt; }
+.niq-approved-report .ar-product-current { display: flex; align-items: center; justify-content: center; gap: 5pt; margin: 5pt 3pt 0; color: #a63932; font-weight: 700; text-align: center; font-size: 7pt; line-height: 9pt; }
 .niq-approved-report .ar-product-current::before { content: ""; width: 0; height: 0; flex: none; border-right: 4pt solid transparent; border-left: 4pt solid transparent; border-bottom: 6pt solid currentColor; }
 .niq-approved-report .ar-product-schedule { display: flex; flex-wrap: wrap; column-gap: 9pt; margin: 0 0 12pt; padding: 7pt 9pt; border-radius: 5pt; background: var(--tealXL); }
 .niq-approved-report .ar-product-schedule b { color: var(--teal); }
