@@ -40,8 +40,8 @@ function clinicalFact(report: GeneratedReport, label: string) {
 
 function reportFoodExamples(report: GeneratedReport) {
   const diet = clinicalFact(report, "Diet Preference");
-  const exclusions = report.reportEditorial?.foodGuide?.exclusions;
-  return (text: string) => compatibleRuleFoodExamples(text, diet, exclusions);
+  const guide = report.reportEditorial?.foodGuide;
+  return (text: string) => compatibleRuleFoodExamples(text, diet, guide?.exclusions, guide?.allergyStatus === "unresolved");
 }
 
 function sentenceList(value: string | undefined) {

@@ -240,6 +240,12 @@ test("rule food examples respect recorded restrictions without losing an approve
   expect(compatibleRuleFoodExamples("Fortify soft foods (milk, curd, ghee, nut paste, egg).", "Vegetarian", ["milk"]))
     .toBe("Fortify soft foods (nut paste).");
   expect(filter("Avoid milk and soy.")).toBe("Avoid milk and soy.");
+  expect(compatibleRuleFoodExamples("Phosphorus: Include dairy products, pulses, eggs, nuts and whole grains, as clinically appropriate.", "Vegetarian", ["milk"]))
+    .toBe("Phosphorus: Include pulses, nuts and whole grains, as clinically appropriate.");
+  expect(compatibleRuleFoodExamples("Recommend small, frequent meals with low-fibre, easily digestible foods such as rice, banana, toast and boiled potatoes.", "Vegetarian", ["gluten"]))
+    .toBe("Recommend small, frequent meals with low-fibre, easily digestible foods such as rice, banana and boiled potatoes.");
+  expect(compatibleRuleFoodExamples("Try a milk-based shake. Continue to monitor intake.", "Vegetarian", ["milk"]))
+    .toBe("Continue to monitor intake.");
 });
 
 test("rule examples suit the recorded diet in At a Glance and the clinician reckoner", async () => {
@@ -995,11 +1001,14 @@ test("the food guide shows verified servings and a plate illustration without so
   }
   const unresolvedAct = actSection(await renderGeneratedReportHtml({
     ...foodReport,
-    reportEditorial: { ...editorial, foodGuide: { ...guide, allergyStatus: "unresolved" } },
+    reportEditorial: { ...editorial, foodGuide: { ...guide, allergyStatus: "unresolved", exclusions: ["milk"],
+      limit: [{ text: "Avoid foods containing milk, as recorded in your food restrictions.", sourceId: "assessment_food_restrictions" }],
+      sources: [...guide.sources, { id: "assessment_food_restrictions", title: "Recorded food restrictions" }] } },
   }, brand));
   expect(unresolvedAct).toContain("Food choices need review.");
   expect(unresolvedAct).not.toContain("Daily nutrition targets");
   expect(unresolvedAct).not.toContain("Cooked pulse example");
+  expect(unresolvedAct).toContain("Avoid foods containing milk");
   expect(unresolvedAct).not.toContain("Fixture legacy advice");
 }, 30_000);
 

@@ -23,8 +23,8 @@ export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide })
   const showYogurt = ladder.some(row => row.foodId === "plain_yogurt")
     && guide.sources.some(source => source.id === "food_safety_fda_raw_milk");
   const lists = [
-    { title: "Eat more of", options: guide.eatMore, icon: "foodAllowed", tone: "food" },
-    { title: "Limit or avoid", options: guide.limit, icon: "foodLimited", tone: "caution" },
+    { title: "Eat more of", options: showFoods ? guide.eatMore : [], icon: "foodAllowed", tone: "food" },
+    { title: "Limit or avoid", options: showFoods ? guide.limit : guide.limit.filter(item => item.sourceId === "assessment_food_restrictions"), icon: "foodLimited", tone: "caution" },
   ] as const;
   const hasExamples = guide.plateGroups.length > 0 || ladder.length > 0 || lists.some(list => list.options.length > 0);
 
@@ -76,7 +76,7 @@ export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide })
         </ul>
       </section>}
     </div>}
-    {showFoods && lists.some(list => list.options.length > 0) && <div className="ar-card-grid ar-flow-block" data-ar-grid>
+    {lists.some(list => list.options.length > 0) && <div className="ar-card-grid ar-flow-block" data-ar-grid>
       {lists.filter(list => list.options.length > 0).map(list => <section className={`ar-card ar-panel ar-panel-${list.tone}`} key={list.title}>
         <h3 className="ar-card-head"><ReportIcon name={list.icon}/>{list.title}</h3>
         <ul>{list.options.map(({ text }, index) => <li key={index}>{text}</li>)}</ul>
