@@ -508,13 +508,18 @@ test("adding contact after dirty answers uses the newly saved assessment revisio
   await act(async () => document.querySelector<HTMLInputElement>('input[type="radio"]')!.click());
   await click("Personal details");
   await click("Add contact");
-  await act(async () => {
+  const enterPhone = async (value: string) => act(async () => {
     const input = document.querySelector<HTMLInputElement>('input[type="tel"]')!;
     input.focus();
-    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, "9876543210");
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { bubbles: true, key: "0" }));
   });
+  await enterPhone("987654321");
+  await click("Save contact");
+  expect(document.body.textContent).toContain("Enter a 10-digit mobile number.");
+  expect(requests.filter(request => request.method === "PATCH")).toHaveLength(0);
+  await enterPhone("9876543210");
   await click("Save contact");
   const writes = requests.filter(request => request.method === "PATCH");
   expect(writes).toHaveLength(2);

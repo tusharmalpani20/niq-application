@@ -1,5 +1,5 @@
 import { useUnsavedFormClose } from "./useUnsavedFormClose";
-import { registerPatientSchema, updatePatientSchema, type Facility, type Patient } from "@niq/application-contracts";
+import { patientPhonePattern, registerPatientSchema, updatePatientSchema, type Facility, type Patient } from "@niq/application-contracts";
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -80,7 +80,7 @@ export function PatientForm({ organizationId, facilities, patient, initialName, 
     const parsed = (patient ? updatePatientSchema : registerPatientSchema).safeParse({
       ...(!patient ? { medicalRecordNumber: String(form.get("mrn") ?? "") } : {}), homeFacilityId: facilityId,
       ...(!patient ? { dateOfBirth: birth } : {}), gender, name: String(form.get("name") ?? ""),
-      phone, ...(email ? { email } : {}),
+      ...(!patient || phone !== (patient.phone ?? "").trim() ? { phone } : {}), ...(email ? { email } : {}),
     });
     if (!parsed.success) {
       const invalid = new Set(parsed.error.issues.map(issue => issue.path[0]));
@@ -90,7 +90,7 @@ export function PatientForm({ organizationId, facilities, patient, initialName, 
         homeFacilityId: invalid.has("homeFacilityId") ? "Select a facility." : undefined,
         dateOfBirth: invalid.has("dateOfBirth") ? birth > todayDate() && /^\d{4}-\d{2}-\d{2}$/.test(birth) ? "Date of birth cannot be in the future." : "Enter a valid date of birth in dd/mm/yyyy format." : undefined,
         gender: invalid.has("gender") ? "Select a gender." : undefined,
-        phone: invalid.has("phone") ? phone ? "Mobile number must contain digits only." : "Enter a mobile number." : undefined,
+        phone: invalid.has("phone") ? phone ? "Enter a 10-digit mobile number." : "Enter a mobile number." : undefined,
         email: invalid.has("email") ? "Enter a valid email address." : undefined,
       });
       setMessage(null);
@@ -124,7 +124,7 @@ export function PatientForm({ organizationId, facilities, patient, initialName, 
         </div>
       </div>
       <div className="border-t pt-4 grid gap-4"><h3 className="font-semibold">Contact details</h3><div className="grid gap-4 sm:grid-cols-2">
-        <Field data-invalid={!!fieldErrors.phone || undefined}><FieldLabel htmlFor="patient-phone" className="required-field-label">Mobile number <span aria-hidden="true">*</span></FieldLabel><Input id="patient-phone" name="phone" defaultValue={patient?.phone} type="tel" inputMode="numeric" pattern="[0-9]*" title="Use digits only" autoComplete="tel" maxLength={40} required aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? "patient-phone-error" : undefined} onInput={event => { event.currentTarget.value = event.currentTarget.value.replace(/\D/g, ""); clearFieldError("phone"); }} />{fieldErrors.phone && <FieldError id="patient-phone-error">{fieldErrors.phone}</FieldError>}</Field>
+        <Field data-invalid={!!fieldErrors.phone || undefined}><FieldLabel htmlFor="patient-phone" className="required-field-label">Mobile number <span aria-hidden="true">*</span></FieldLabel><Input id="patient-phone" name="phone" defaultValue={patient?.phone} type="tel" inputMode="numeric" pattern={patientPhonePattern} title="Enter a 10-digit mobile number" autoComplete="tel" required aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? "patient-phone-error" : undefined} onChange={() => clearFieldError("phone")} />{fieldErrors.phone && <FieldError id="patient-phone-error">{fieldErrors.phone}</FieldError>}</Field>
         <Field data-invalid={!!fieldErrors.email || undefined}><FieldLabel htmlFor="patient-email">Email address (optional)</FieldLabel><Input id="patient-email" name="email" defaultValue={patient?.email} type="email" autoComplete="email" maxLength={320} aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? "patient-email-error" : undefined} onChange={() => clearFieldError("email")} />{fieldErrors.email && <FieldError id="patient-email-error">{fieldErrors.email}</FieldError>}</Field>
       </div></div>
       {!options.length && !missingCurrent && <Alert><AlertDescription>Add an active facility before registering a patient.</AlertDescription></Alert>}

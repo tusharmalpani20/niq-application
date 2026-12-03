@@ -4,6 +4,7 @@ import { AssessmentScoreReviewService } from "./services/assessment-score-review
 import { scoreReviewInputSchema } from "../../../packages/contracts/src/assessment-score-reviews";
 import type { Hono } from "hono";
 import { z } from "zod";
+import { patientPhoneSchema } from "@niq/application-contracts";
 import { initializeAssessmentSchema, saveAssessmentSchema, assessmentRevisionSchema, assessmentSubmitSchema, reportInputSchema } from "../../../packages/contracts/src/assessment-workflow";
 import { ServiceError } from "./services/application";
 import { GeneratedReportService } from "./services/generated-report";
@@ -38,7 +39,7 @@ export function mountAssessmentRoutes(app:Hono<any>,service:AssessmentWorkflowSe
   app.post(`${base}/assessments/:assessmentId/submit`,async c=>{const p=parts(c);return c.json(await service.submit(p.actor,p.org,p.assessment,parse(assessmentSubmitSchema,await json(c)),p.context));});
   app.post(`${base}/assessments/:assessmentId/submission/retry`,async c=>{const p=parts(c);return c.json(await service.retrySubmission(p.actor,p.org,p.assessment,p.context));});
   app.post(`${base}/assessments/:assessmentId/submission/reconcile`,async c=>{const p=parts(c);return c.json(await service.retrySubmission(p.actor,p.org,p.assessment,p.context,true));});
-  app.patch(`${base}/patients/:patientId/contact`,async c=>{const input=parse(z.object({phone:z.string().trim().min(3).max(32).regex(/^[+\d ()-]+$/),assessmentId:id.optional(),revision:z.number().int().nonnegative().optional()}).refine(v=>(v.assessmentId===undefined)===(v.revision===undefined)).strict(),await json(c));return c.json(await service.updateContact(c.get("principal"),parse(id,c.req.param("organizationId")),parse(id,c.req.param("patientId")),input.phone,{requestId:c.get("requestId")},input.assessmentId?{assessmentId:input.assessmentId,revision:input.revision!}:undefined) as any);});
+  app.patch(`${base}/patients/:patientId/contact`,async c=>{const input=parse(z.object({phone:patientPhoneSchema,assessmentId:id.optional(),revision:z.number().int().nonnegative().optional()}).refine(v=>(v.assessmentId===undefined)===(v.revision===undefined)).strict(),await json(c));return c.json(await service.updateContact(c.get("principal"),parse(id,c.req.param("organizationId")),parse(id,c.req.param("patientId")),input.phone,{requestId:c.get("requestId")},input.assessmentId?{assessmentId:input.assessmentId,revision:input.revision!}:undefined) as any);});
   const reports=`${base}/assessments/:assessmentId/reports`;
   app.post(reports,async c=>{const p=parts(c);return c.json(await service.reports.edit(p.actor,p.org,p.assessment,parse(reportInputSchema,await json(c)),p.context));});
   app.patch(`${reports}/:reportId`,async c=>{const p=parts(c);return c.json(await service.reports.edit(p.actor,p.org,p.assessment,parse(reportInputSchema,await json(c)),p.context,parse(id,c.req.param("reportId"))));});

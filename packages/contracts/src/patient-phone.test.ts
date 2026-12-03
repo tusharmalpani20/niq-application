@@ -9,10 +9,20 @@ for (const [name, schema, input] of [["registration", registerPatientSchema, pat
   });
 }
 for (const [name, schema, input] of [["registration", registerPatientSchema, patient], ["editing", updatePatientSchema, editablePatient]] as const) {
-  test(`${name} requires a nonempty mobile number`, () => {
-    expect(schema.safeParse(input).success).toBe(false);
+  test(`${name} accepts exactly ten digits when a mobile number is submitted`, () => {
+    for (const phone of ["098765432", "09876543210"]) expect(schema.safeParse({ ...input, phone }).success).toBe(false);
+    expect(schema.parse({ ...input, phone: "0987654321" }).phone).toBe("0987654321");
+  });
+}
+for (const [name, schema, input] of [["registration", registerPatientSchema, patient], ["editing", updatePatientSchema, editablePatient]] as const) {
+  test(`${name} rejects a blank mobile number when supplied`, () => {
     expect(schema.safeParse({ ...input, phone: "" }).success).toBe(false);
     expect(schema.safeParse({ ...input, phone: "   " }).success).toBe(false);
     expect(schema.safeParse({ ...input, phone: null }).success).toBe(false);
   });
 }
+
+test("registration requires a mobile number and profile edits may leave the existing number alone", () => {
+  expect(registerPatientSchema.safeParse(patient).success).toBe(false);
+  expect(updatePatientSchema.safeParse(editablePatient).success).toBe(true);
+});

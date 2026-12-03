@@ -403,7 +403,8 @@ export const bootstrapAdminSchema = createOrganizationSchema.extend({
 
 export const patientGenderSchema = z.enum(["FEMALE", "MALE", "OTHER", "UNKNOWN"]);
 
-export const patientPhoneSchema = z.string().trim().max(40).regex(/^\d*$/, "Mobile number must contain digits only.");
+export const patientPhonePattern = "[0-9]{10}";
+export const patientPhoneSchema = z.string().trim().regex(new RegExp(`^${patientPhonePattern}$`), "Enter a 10-digit mobile number.");
 
 export const registerPatientSchema = z.object({
   medicalRecordNumber: z.string().trim().min(1).max(120),
@@ -414,11 +415,12 @@ export const registerPatientSchema = z.object({
   ),
   gender: patientGenderSchema,
   name: z.string().trim().min(1).max(200),
-  phone: patientPhoneSchema.min(1, "Mobile number is required."),
+  phone: patientPhoneSchema,
   email: z.email().max(320).optional(),
 }).strict();
 
 export const updatePatientSchema = registerPatientSchema.omit({ medicalRecordNumber: true, dateOfBirth: true }).extend({
+  phone: patientPhoneSchema.optional(),
   email: z.union([z.email().max(320), z.literal("")]).nullish().transform(value => value || undefined),
 });
 export type UpdatePatient = z.infer<typeof updatePatientSchema>;

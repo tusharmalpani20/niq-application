@@ -24,16 +24,17 @@ export async function editPatient(db: Database, config: ApplicationConfig, actor
       const [facility] = await tx.select().from(facilities).where(and(eq(facilities.organizationId, organizationId), eq(facilities.id, input.homeFacilityId), facilityAccessCondition(actor, organizationId, facilities.id))).for("share");
       if (!facility || (prior.homeFacilityId !== facility.id && facility.status !== "ACTIVE")) throw new ServiceError("NOT_FOUND", "Facility not found or inactive.");
       const profile = JSON.parse(decryptPatientData(prior.encryptedProfile, key)) as { name: string; phone?: string; email?: string };
+      const phone = input.phone ?? profile.phone;
       const changedFields = [
         prior.homeFacilityId !== facility.id && "homeFacilityId",
         prior.gender !== input.gender && "gender",
         profile.name !== input.name && "name",
-        (profile.phone ?? "") !== input.phone && "phone",
+        profile.phone !== phone && "phone",
         (profile.email ?? "") !== (input.email ?? "") && "email",
       ].filter((field): field is string => Boolean(field));
       // Only the patient profile changes; existing assessment snapshots remain historical.
       const [updated] = await tx.update(patients).set({ homeFacilityId: facility.id, gender: input.gender,
-        encryptedProfile: encryptPatientData(JSON.stringify({ name: input.name, ...(input.phone ? { phone: input.phone } : {}), ...(input.email ? { email: input.email } : {}) }), key),
+        encryptedProfile: encryptPatientData(JSON.stringify({ name: input.name, ...(phone !== undefined ? { phone } : {}), ...(input.email ? { email: input.email } : {}) }), key),
         encryptionKeyVersion: config.PATIENT_DATA_KEY_VERSION, updatedAt: new Date(),
       }).where(and(eq(patients.id, prior.id), eq(patients.organizationId, organizationId))).returning();
       if (!updated) throw new ServiceError("NOT_FOUND", "Patient not found.");

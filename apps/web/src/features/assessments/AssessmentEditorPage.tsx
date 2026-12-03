@@ -1,4 +1,4 @@
-import { hasPermission, type MembershipRole } from "@niq/application-contracts";
+import { hasPermission, patientPhonePattern, patientPhoneSchema, type MembershipRole } from "@niq/application-contracts";
 import { assessmentFieldError, clearInactiveAssessmentAnswers, getAssessmentCompletion, getAssessmentAnswerCoverage, getReportSubmissionIssues, hasUsableFaceScan, isUnderOneYearOldForFaceScan, isAssessmentFieldApplicable, validateAssessmentAnswers, type AssessmentWorkflow, type AuthenticatedUser, type FaceScanSession, type FormAnswer, type FormAnswers } from "@niq/application-contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, Link, useLocation, useOutletContext, useParams } from "react-router-dom";
@@ -270,11 +270,13 @@ function AssessmentEditor({ organizationId, userId, assessmentId, role, developm
     finally { operation.current = false; setBusy(false); }
   }
   async function updateContact() {
-    if (!record || !phone.trim() || operation.current) return;
+    if (!record || operation.current) return;
+    const parsed = patientPhoneSchema.safeParse(phone);
+    if (!parsed.success) { setError(parsed.error.issues[0]!.message); return; }
     const saved = dirty ? await persist() : record;
     if (!saved) return;
     setBusy(true); operation.current = true; setError("");
-    try { await assessmentRequest(organizationId, `/patients/${record.patientId}/contact`, "PATCH", { phone: phone.trim(), assessmentId: internalId, revision: saved.revision }); await reload(); setPhone(""); setContactOpen(false); setNotice("Patient contact updated"); }
+    try { await assessmentRequest(organizationId, `/patients/${record.patientId}/contact`, "PATCH", { phone: parsed.data, assessmentId: internalId, revision: saved.revision }); await reload(); setPhone(""); setContactOpen(false); setNotice("Patient contact updated"); }
     catch (cause) { handleError(cause); }
     finally { operation.current = false; setBusy(false); }
   }
@@ -366,7 +368,7 @@ function AssessmentEditor({ organizationId, userId, assessmentId, role, developm
       <div className="flex flex-wrap gap-2">{editable && <Button variant="outline" className="h-10" isDisabled={locked || !dirty} onPress={() => { void saveCurrentSection(); }}>{busy ? "Saving…" : "Save"}</Button>}{index < tabs.length - 1 ? <Button className="h-10" isDisabled={locked} onPress={() => { void selectSection(tabs[index + 1]!.id, true); }}>Continue<ArrowRight aria-hidden="true"/></Button> : editable && hasPermission(role, "assessments.submit") && <Button className="h-10" isDisabled={locked || reportDirty || progress.percent !== 100} onPress={() => { void openVerification(); }}>Submit and request score<ArrowRight aria-hidden="true"/></Button>}</div>
     </footer>
     </div>
-    {contactOpen && <Dialog isOpen isDismissable={!busy} showCloseButton={!busy} ariaLabel="Update patient contact" onOpenChange={open => { if (!busy) setContactOpen(open); }}><DialogTitle>Patient contact</DialogTitle><p className="text-sm text-muted-foreground">This number is saved to the patient's profile.</p><form className="mt-4 grid gap-4" onSubmit={event => { event.preventDefault(); void updateContact(); }}><label className="grid gap-2 text-sm font-medium">Phone number<Input autoFocus type="tel" value={phone} onChange={event => setPhone(event.target.value)} disabled={busy}/></label>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex justify-end gap-2"><Button variant="outline" isDisabled={busy} onPress={() => setContactOpen(false)}>Cancel</Button><Button type="submit" isDisabled={busy || !phone.trim()}>Save contact</Button></div></form></Dialog>}
+    {contactOpen && <Dialog isOpen isDismissable={!busy} showCloseButton={!busy} ariaLabel="Update patient contact" onOpenChange={open => { if (!busy) setContactOpen(open); }}><DialogTitle>Patient contact</DialogTitle><p className="text-sm text-muted-foreground">This number is saved to the patient's profile.</p><form className="mt-4 grid gap-4" noValidate onSubmit={event => { event.preventDefault(); void updateContact(); }}><label className="grid gap-2 text-sm font-medium">Phone number<Input autoFocus type="tel" inputMode="numeric" pattern={patientPhonePattern} value={phone} onChange={event => { setPhone(event.target.value); setError(""); }} required disabled={busy}/></label>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex justify-end gap-2"><Button variant="outline" isDisabled={busy} onPress={() => setContactOpen(false)}>Cancel</Button><Button type="submit" isDisabled={busy}>Save contact</Button></div></form></Dialog>}
     {verificationRecord && <AssessmentSubmissionDialog key={verificationRecord.reviewToken} record={verificationRecord} scanStatus={scanStepStatus} scanSession={scanSession} busy={busy} onClose={() => setVerificationRecord(null)} onEdit={id => { setVerificationRecord(null); void selectSection(id); }} onSubmit={submit} />}
     {navigationDialog}
     {discardOpen && <Dialog isOpen ariaLabel="Load saved assessment" onOpenChange={setDiscardOpen}><DialogTitle>Load saved assessment?</DialogTitle><p className="text-sm text-muted-foreground">Your local changes will be replaced with the saved answers.</p><div className="flex justify-end gap-2"><Button variant="outline" onPress={() => setDiscardOpen(false)}>Keep editing</Button><Button variant="destructive" onPress={() => { setDiscardOpen(false); setError(""); void reload().catch(handleError); }}>Load saved answers</Button></div></Dialog>}

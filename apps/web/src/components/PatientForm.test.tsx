@@ -22,7 +22,7 @@ test("patient edit prefills demographics, keeps current inactive facility and lo
   expect(html).toContain('placeholder="dd/mm/yyyy"');
   expect(html).toContain('value="patient@example.com"');
   expect(html).toContain('inputMode="numeric"');
-  expect(html).toContain('pattern="[0-9]*"');
+  expect(html).toContain('pattern="[0-9]{10}"');
   expect(html).toContain("Save changes");
   expect(html).not.toContain('type="date"');
   expect(html).not.toContain("Add an active facility");
@@ -53,7 +53,7 @@ import { createRoot } from "react-dom/client";
 
 async function withDialog(callback: (ctx: { closeCount: () => number; click: (label: string) => Promise<void> }) => Promise<void>, variant = "patient") {
   const dom = new JSDOM("<html><body><div id='root'></div></body></html>", { url: "http://localhost/" });
-  const values = { Event: dom.window.Event, window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, SVGElement: dom.window.SVGElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, DocumentFragment: dom.window.DocumentFragment, HTMLButtonElement: dom.window.HTMLButtonElement, HTMLInputElement: dom.window.HTMLInputElement, MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle, requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } };
+  const values = { Event: dom.window.Event, FormData: dom.window.FormData, window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, SVGElement: dom.window.SVGElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, DocumentFragment: dom.window.DocumentFragment, HTMLButtonElement: dom.window.HTMLButtonElement, HTMLInputElement: dom.window.HTMLInputElement, MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle, requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } };
   const previous = Object.fromEntries([...Object.keys(values), "fetch"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key,value] of Object.entries(values)) Object.defineProperty(globalThis, key, { value, configurable:true, writable:true });
   Object.assign(dom.window.HTMLElement.prototype, { attachEvent() {}, detachEvent() {}, scrollIntoView() {} });
@@ -96,6 +96,19 @@ test("empty registration shows application field errors instead of native valida
   expect(document.body.textContent).not.toContain("Select a facility.");
   expect(document.body.textContent).toContain("Enter a mobile number.");
   expect(document.querySelector("#patient-phone")?.getAttribute("aria-invalid")).toBe("true");
+}));
+
+test("registration shows a ten-digit error for short and long mobile numbers", async () => withDialog(async ({ click }) => {
+  const phone = document.querySelector<HTMLInputElement>("#patient-phone")!;
+  for (const invalidPhone of ["098765432", "09876543210"]) {
+    phone.value = invalidPhone;
+    await click("Register patient");
+    expect(document.querySelector("#patient-phone-error")?.textContent).toBe("Enter a 10-digit mobile number.");
+    expect(phone.value).toBe(invalidPhone);
+  }
+  phone.value = "0987654321";
+  await click("Register patient");
+  expect(document.querySelector("#patient-phone-error")).toBeNull();
 }));
 
 for (const action of ["Cancel", "Close"]) {
