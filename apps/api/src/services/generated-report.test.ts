@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/bun";
 import { initializeMonitoring } from "../monitoring";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { nutritionTargetValue } from "@niq/application-report-pdf/format";
-import type { ApprovedReportSections, GeneratedReport } from "@niq/application-contracts";
+import type { ApprovedReportSections, AssessmentFormManifest, GeneratedReport } from "@niq/application-contracts";
 import { GeneratedReportService, REPORT_REVIEW_REQUIRED, assertGeneratedPdf, assertReadyPdfRefresh, assertReportPdfDownloadable, assertReportReadyForApproval, assertReviewedArtifact, automaticReportCanFinalize, automaticRetryDelay, cleanReportText, finishWeightHistory, reportWeightComparison, normalizeGuidance, normalizeNarrative, prepareNarrativeEdit, publicReportGeneration, reportPredecessorId, preserveReportPdfHold, reportDefersPdf, reportBrandingFingerprint, reportClinicalFacts, reportGenerationIssues, reportNeedsClinicalReview, reportObservations, reportProductCatalog, reportProductPlans, reportToxicityAnswers } from "./generated-report";
 import { requestScoringReportContent, requestScoringToxicityOptions, ScoringReportContentPending, scoringReportContentSchema } from "./scoring-report-content";
 import { approveGeneratedReportSchema, editGeneratedNarrativeSchema } from "../../../../packages/contracts/src/generated-report";
@@ -515,6 +515,18 @@ test("clinical background uses submitted answer labels and omits unanswered fiel
     { label: "Planned treatment", value: "Chemotherapy" });
   expect(reportClinicalFacts({ current_cancer_treatment: ["chemotherapy"], planned_treatment_start_date: "2026-10-20" }, form, "2026-10-13")).toContainEqual(
     { label: "Treatment Start Date", value: "20 Oct 2026" });
+});
+
+test("clinical background uses the recorded metastasis site only for metastatic stage", () => {
+  const form: AssessmentFormManifest = { version: "test", sections: [{ id: "disease", title: "Disease status", fields: [
+    { id: "metastasis_site", label: "Metastasis site", kind: "select", owner: "application", required: true, source: "test",
+      options: [{ id: "liver", label: "Liver" }, { id: "others", label: "Others" }] },
+  ] }] };
+  const site = (answers: Parameters<typeof reportClinicalFacts>[0]) => reportClinicalFacts(answers, form).find(fact => fact.label === "Metastasis site")?.value;
+  expect(site({ stage: "stage_metastatic", metastasis_site: "liver" })).toBe("Liver");
+  expect(site({ stage: "stage_metastatic", metastasis_site: "others", metastasis_other: "Peritoneum" })).toBe("Peritoneum");
+  expect(site({ stage: "stage_metastatic", metastasis_site: "others" })).toBeUndefined();
+  expect(site({ stage: "stage_localized", metastasis_site: "liver" })).toBeUndefined();
 });
 
 test("selected product schedule retains rule instructions as structured report data", () => {

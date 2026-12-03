@@ -233,6 +233,9 @@ export function reportClinicalFacts(answers: FormAnswers, manifest: AssessmentFo
   };
   add("Diagnosis", selected("cancer_type") === "Other" ? value(answers.cancer_type_other) : selected("cancer_type"));
   add("Disease stage", selected("stage"));
+  if (answers.stage === "stage_metastatic") {
+    add("Metastasis site", answers.metastasis_site === "others" ? value(answers.metastasis_other) : selected("metastasis_site"));
+  }
   add("Treatment status", selected("treatment_status"));
   const plannedStart = manifest.preConditioningStartPolicy === "relative_guidance" ? undefined : value(answers.planned_treatment_start_date);
   const treatmentIsPlanned = manifest.preConditioningStartPolicy === "relative_guidance"

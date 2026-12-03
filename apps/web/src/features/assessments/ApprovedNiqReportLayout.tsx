@@ -113,11 +113,11 @@ function SectionBanner({ section, subtitle, compact }: { section: SectionArt; su
   </div>;
 }
 
-function Fact({ label, value, icon }: { label: string; value: string | undefined; icon: ApprovedIllustration }) {
+function Fact({ label, value, icon, children }: { label: string; value: string | undefined; icon: ApprovedIllustration; children?: ReactNode }) {
   if (!value) return null;
   return <div className="ar-fact">
     <ReportIcon name={icon}/>
-    <div><span className="ar-fact-label">{label}</span><span className="ar-fact-value">{value}</span></div>
+    <div><span className="ar-fact-label">{label}</span><span className="ar-fact-value">{value}</span>{children}</div>
   </div>;
 }
 
@@ -206,6 +206,7 @@ function AtAGlance({ report, completion }: { report: GeneratedReport; completion
   const planned = clinicalFact(report, "Planned treatment");
   const treatment = planned || clinicalFact(report, "Current treatment");
   const diagnosis = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
+  const metastasisSite = clinicalFact(report, "Metastasis site");
   const conditions = clinicalFact(report, "Other conditions");
   const targets = report.reportSections?.nutritionTargets;
   const filterFood = reportFoodExamples(report);
@@ -228,7 +229,9 @@ function AtAGlance({ report, completion }: { report: GeneratedReport; completion
       <div>
         <div className="ar-patient-name">{report.patient.displayName}</div>
         <div className="ar-patient-label">{[age !== null ? `${age} y` : "", formatGenderAnswer(report.patient.gender), diet].filter(Boolean).join(" · ")}</div>
-        <Fact label="Diagnosis" value={diagnosis} icon="diagnosis"/>
+        <Fact label="Diagnosis" value={diagnosis} icon="diagnosis">
+          {metastasisSite && <span className="ar-fact-value">Metastasis site: {metastasisSite}</span>}
+        </Fact>
         <Fact label={planned ? "Planned treatment" : "Treatment"} value={treatment} icon="therapy"/>
         <Fact label="Co-morbidity" value={conditions} icon="comorbidity"/>
       </div>
