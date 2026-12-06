@@ -985,7 +985,13 @@ test("the food guide shows verified servings and a plate illustration without so
   const foodReport = {
     ...report,
     reportEditorial: editorial,
-    narrative: { ...report.narrative, nutritionAdvice: "Fixture legacy advice that does not check food restrictions." },
+    narrative: {
+      ...report.narrative,
+      nutritionAdvice: "Fixture legacy advice that does not check food restrictions.",
+      treatmentAdvice: "Reviewed treatment guidance.",
+      conditionAdvice: "Reviewed co-morbidity guidance.",
+      foodSafetyAdvice: "Reviewed food safety guidance.",
+    },
   };
   const act = actSection(await renderGeneratedReportHtml(foodReport, brand));
   for (const text of ["Your plate at main meals", "Protein ladder", "80 g serving", "7.25 g", "½ cup (90 g)",
@@ -996,7 +1002,9 @@ test("the food guide shows verified servings and a plate illustration without so
     expect(act).toContain(text);
   }
   for (const text of ["Food sources", "ar-act-food-source", "Fixture food composition reference",
-    "https://example.com/food-source", "Daily nutrition targets", "Sample day", "Fixture legacy advice", "ar-act-plate-callout"]) {
+    "https://example.com/food-source", "Daily nutrition targets", "Sample day", "Fixture legacy advice", "ar-act-plate-callout",
+    "Treatment guidance", "Reviewed treatment guidance.", "Co-morbidity guidance", "Reviewed co-morbidity guidance.",
+    "Food safety", "Reviewed food safety guidance."]) {
     expect(act).not.toContain(text);
   }
   const unresolvedAct = actSection(await renderGeneratedReportHtml({
@@ -1010,6 +1018,33 @@ test("the food guide shows verified servings and a plate illustration without so
   expect(unresolvedAct).not.toContain("Cooked pulse example");
   expect(unresolvedAct).toContain("Avoid foods containing milk");
   expect(unresolvedAct).not.toContain("Fixture legacy advice");
+
+  const renalSource = {
+    id: "renal_food_niddk_haemodialysis", title: "NIDDK, Eating & Nutrition for Hemodialysis",
+    url: "https://www.niddk.nih.gov/health-information/kidney-disease/kidney-failure/hemodialysis/eating-nutrition",
+  };
+  const renalNote = "Discuss fresh fish as a protein option with your renal dietitian.";
+  const renalHtml = await renderGeneratedReportHtml({
+    ...foodReport,
+    reportEditorial: { ...editorial, foodGuide: {
+      allergyStatus: "none_reported",
+      plateGroups: [
+        { id: "protein", label: "Protein foods", foods: ["Baked Atlantic cod"] },
+        { id: "starch", label: "Grains and starches", foods: ["Cooked white rice, unsalted"] },
+        { id: "vegetables", label: "Vegetables", foods: ["Boiled carrots, unsalted"] },
+      ],
+      proteinLadder: [{ foodId: "cod", label: "Baked Atlantic cod", servingGrams: 85, proteinGrams: 19.41, sourceId: renalSource.id }],
+      eatMore: [{ text: "Discuss baked Atlantic cod with your renal dietitian.", sourceId: renalSource.id }],
+      limit: [{ text: "Ask about fresh, lower-sodium alternatives to processed meats.", sourceId: renalSource.id }],
+      careNotes: [{ text: renalNote, sourceId: renalSource.id }], sources: [renalSource],
+    } },
+  }, brand);
+  const renalAct = actSection(renalHtml);
+  for (const text of [renalNote, "Your plate at main meals", 'data-group-count="3"', "Protein ladder",
+    "19.41 g", "Eat more of", "Limit or avoid", "lower-sodium alternatives"]) {
+    expect(renalAct).toContain(text);
+  }
+  expect(renalHtml.slice(renalHtml.indexOf('data-report-title="E. Evidence"'))).toContain(renalSource.url);
 }, 30_000);
 
 test("the patient handout with a swallowing restriction omits dry-food advice", async () => {

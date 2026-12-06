@@ -1052,7 +1052,7 @@ function Evidence({ refs, completion }: { refs: ReportBibliography; completion: 
 export function ApprovedNiqReportLayout({ report, organizationName }: { report: GeneratedReport; organizationName: string }) {
   const sections = report.reportSections;
   const supplementEntries = sections?.otherSupplements?.entries.filter(entry => entry.reason?.trim() || entry.action?.trim()) ?? [];
-  const refs = approvedReportBibliography(sections, supplementEntries);
+  const refs = approvedReportBibliography(sections, supplementEntries, report.reportEditorial?.foodGuide);
   const treatment = clinicalFact(report, "Planned treatment") ?? clinicalFact(report, "Current treatment");
   const immunotherapyGuidanceMissing = /(?:^|,)\s*immunotherapy\s*(?:,|$)/iu.test(treatment ?? "") &&
     !sections?.drugClassRows.some(row => row.treatmentTypeId === "current_cancer_treatment_immunotherapy");

@@ -1,4 +1,4 @@
-import type { ApprovedReportSections } from "@niq/application-contracts";
+import type { ApprovedFoodGuide, ApprovedReportSections } from "@niq/application-contracts";
 
 type SourceReference = ApprovedReportSections["references"][number];
 type ReportReference = SourceReference & { preferredNumber?: number };
@@ -32,12 +32,19 @@ function referenceKey(text: string) {
 export function approvedReportBibliography(
   sections: ApprovedReportSections | undefined,
   supplementEntries: NonNullable<ApprovedReportSections["otherSupplements"]>["entries"],
+  foodGuide?: ApprovedFoodGuide,
 ): ReportBibliography {
   const supplements = sections?.otherSupplements;
   const citedSupplements = new Set(supplementEntries.flatMap(entry => entry.referenceIds));
   const calciumReferences = new Set(supplementEntries
     .filter(entry => /^calcium$/i.test(entry.nutrient.trim()))
     .flatMap(entry => entry.referenceIds));
+  const foodNoteSources = new Set(foodGuide?.careNotes?.map(note => note.sourceId));
+  if (foodGuide && foodNoteSources.has("assessment_kidney_condition")) {
+    for (const item of [...foodGuide.proteinLadder, ...foodGuide.eatMore, ...foodGuide.limit]) {
+      foodNoteSources.add(item.sourceId);
+    }
+  }
   const references: ReportReference[] = [
     ...(sections?.references ?? []),
     ...(supplements?.references.flatMap(reference => {
@@ -49,6 +56,8 @@ export function approvedReportBibliography(
       const preferredNumber = isCalciumReference && referenceKey(text) === referenceKey(calciumReferenceText) ? calciumReferenceNumber : undefined;
       return [{ id: supplementCitationId(reference.id), text, ...(preferredNumber ? { preferredNumber } : {}) }];
     }) ?? []),
+    ...(foodGuide?.sources.flatMap(source => source.url && foodNoteSources.has(source.id)
+      ? [{ id: source.id, text: source.title, url: source.url }] : []) ?? []),
   ].filter(reference => !internalCosmeticWorkbook.test(reference.text));
   const preferredNumbers = new Map(references.flatMap(reference => reference.preferredNumber
     ? [[referenceKey(reference.text), reference.preferredNumber] as const] : []));
