@@ -203,7 +203,7 @@ export function PhaseTimeline({ days, firstDay, rows }: { days: Cycle["days"]; f
       if ("guidance" in row) {
         const immune = /immune-related/i.test(row.label);
         const fluid = /fluid|magnesium/i.test(row.label);
-        const icon = immune ? "groupViolet" : fluid ? "fluid" : mark?.icon ?? "cyclePreparation";
+        const icon = immune ? "groupViolet" : fluid ? "fluid" : mark?.icon ?? "cycleCumulative";
         const ink = immune ? "#d8cfea" : fluid ? "#8abcbc" : "#d6e8e8";
         return <div key={index} className="ar-phase-chart-row ar-phase-chart-across">
           <div className="ar-window-label">

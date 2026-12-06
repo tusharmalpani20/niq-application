@@ -500,6 +500,7 @@ test("the cycle map prints supplied actions with citations and retains the match
   expect(page).toContain("Nadir (D7–D14)");
   expect(page).not.toContain("ar-cycle-cumulative");
   expect(page.indexOf("ar-phase-chart-across")).toBeLessThan(page.indexOf("ar-phase-chart-track"));
+  expect(page.match(/data-report-icon="cycleCumulative"/g) ?? []).toHaveLength(4);
   expect(page).toContain("<span>Taxanes · across cycles</span>");
   expect(page).toContain("<span>Antimetabolites · D15–D21 and across cycles</span>");
   expect(page).toContain("<strong>Magnesium and potassium loss</strong>");

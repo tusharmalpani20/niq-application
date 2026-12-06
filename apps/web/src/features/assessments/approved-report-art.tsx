@@ -183,6 +183,11 @@ const illustrations = {
         </g>
       </g>
     </svg>,
+  cycleCumulative: <svg viewBox="0 0 19 19" width="19pt" height="19pt">
+      <circle cx="9.5" cy="9.5" r="9.5" fill="#ffffff"/>
+      <path d="M15.8 7.8a6.5 6.5 0 1 0 0 3.4 M15.8 4.4v3.4h-3.4 M9.5 6.3v3.2l2.3 1.5"
+        fill="none" stroke="#1f7f82" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>,
   cycleHotZone: <svg viewBox={"0 0 19.00 19.00"} width={"19.0pt"} height={"19.00pt"}>
       <g transform={"translate(0 19.00) scale(1 -1)"}>
         <circle cx={"9.50"} cy={"9.50"} r={"9.50"} fill={"#ffffff"} stroke={"none"}/>
