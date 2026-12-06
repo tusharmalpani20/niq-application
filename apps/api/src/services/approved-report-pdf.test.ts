@@ -1133,6 +1133,36 @@ test("the food guide shows verified servings and a plate illustration without so
   expect(renalHtml.slice(renalHtml.indexOf('data-report-title="E. Evidence"'))).toContain(renalSource.url);
 }, 30_000);
 
+test("Act includes the approved illustration and labels kidney food examples as discussion items", async () => {
+  const source = { id: "kidney_food", title: "Fixture renal food examples", url: "https://example.com/renal-food" };
+  const assessmentSource = { id: "assessment_kidney_condition", title: "Recorded kidney condition" };
+  const limitSource = { id: "kidney_limit", title: "Fixture kidney food guidance", url: "https://example.com/renal-guidance" };
+  const kidneyNote = "Ask your care team to confirm food choices and protein portions for the recorded kidney condition.";
+  const foodGuide = {
+    allergyStatus: "unknown" as const,
+    plateGroups: [{ id: "protein" as const, label: "Protein foods", foods: ["Stewed chicken breast"] }],
+    proteinLadder: [{ foodId: "chicken", label: "Stewed chicken breast", servingGrams: 95, proteinGrams: 27.5, sourceId: source.id }],
+    eatMore: [],
+    discussionExamples: [{ text: "Ask your dietitian whether cooked white rice, unsalted, might suit you.", sourceId: "discussion_rice" }],
+    limit: [{ text: "Ask about fresh, lower-sodium alternatives to processed meats.", sourceId: limitSource.id }],
+    careNotes: [{ text: kidneyNote, sourceId: assessmentSource.id }],
+    sources: [source, assessmentSource, limitSource,
+      { id: "discussion_rice", title: "Fixture rice reference", url: "https://example.com/renal-rice" }],
+  };
+  const editorial = { priorities: [], foodGuide };
+  expect(approvedReportEditorialSchema.safeParse(editorial).success).toBe(true);
+  expect(approvedReportEditorialSchema.safeParse({ ...editorial, foodGuide: {
+    ...foodGuide, discussionExamples: [{ text: "Example without a source", sourceId: "missing" }],
+  } }).success).toBe(false);
+  const html = await renderGeneratedReportHtml({ ...report, reportEditorial: editorial }, brand);
+  const act = html.slice(html.indexOf('data-report-title="C. Act"'), html.indexOf('data-report-title="Your plan in plain words"'));
+  for (const text of [kidneyNote, "Food allergy information is missing.", "Food suggestions to discuss",
+    "Ask your dietitian whether cooked white rice, unsalted, might suit you.", "Limit or avoid",
+    "Your plate at main meals", "Protein ladder", "Reference values for comparison."]) expect(act).toContain(text);
+  expect(act).not.toContain("Eat more of");
+  expect(html.slice(html.indexOf('data-report-title="E. Evidence"'))).toContain("https://example.com/renal-rice");
+}, 30_000);
+
 test("the patient handout with a swallowing restriction omits dry-food advice", async () => {
   const html = await renderGeneratedReportHtml({
     ...report,

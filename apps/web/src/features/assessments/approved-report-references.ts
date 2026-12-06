@@ -41,7 +41,7 @@ export function approvedReportBibliography(
     .flatMap(entry => entry.referenceIds));
   const foodNoteSources = new Set(foodGuide?.careNotes?.map(note => note.sourceId));
   if (foodGuide && foodNoteSources.has("assessment_kidney_condition")) {
-    for (const item of [...foodGuide.proteinLadder, ...foodGuide.eatMore, ...foodGuide.limit]) {
+    for (const item of [...foodGuide.proteinLadder, ...foodGuide.eatMore, ...(foodGuide.discussionExamples ?? []), ...foodGuide.limit]) {
       foodNoteSources.add(item.sourceId);
     }
   }

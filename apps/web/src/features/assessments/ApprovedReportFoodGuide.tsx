@@ -22,8 +22,10 @@ export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide })
   const highestProtein = ladder[0]?.proteinGrams || 1;
   const showYogurt = ladder.some(row => row.foodId === "plain_yogurt")
     && guide.sources.some(source => source.id === "food_safety_fda_raw_milk");
+  const discussionExamples = guide.discussionExamples ?? [];
   const lists = [
-    { title: "Eat more of", options: showFoods ? guide.eatMore : [], icon: "foodAllowed", tone: "food" },
+    { title: discussionExamples.length ? "Food suggestions to discuss" : "Eat more of",
+      options: showFoods ? (discussionExamples.length ? discussionExamples : guide.eatMore) : [], icon: "foodAllowed", tone: "food" },
     { title: "Limit or avoid", options: showFoods ? guide.limit : guide.limit.filter(item => item.sourceId === "assessment_food_restrictions"), icon: "foodLimited", tone: "caution" },
   ] as const;
   const hasExamples = guide.plateGroups.length > 0 || ladder.length > 0 || lists.some(list => list.options.length > 0);
@@ -62,6 +64,7 @@ export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide })
       </section>}
       {ladder.length > 0 && <section className="ar-act-protein">
         <h3 className="ar-h2">Protein ladder <span>(approx. per serving)</span></h3>
+        {discussionExamples.length > 0 && <p className="ar-small">Reference values for comparison. Ask your care team to confirm your portions.</p>}
         <ul>
           {ladder.map(food => <li key={food.foodId}>
             <span title={food.label}><b>{shortFoodLabel(food.label)}</b> · <span className="ar-act-protein-serving">

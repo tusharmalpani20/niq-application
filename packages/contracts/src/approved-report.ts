@@ -36,6 +36,7 @@ const approvedFoodGuideSchema = z.object({
     sourceId: id,
   }).refine(food => food.proteinGrams <= food.servingGrams, { path: ["proteinGrams"], message: "Protein weight exceeds serving weight" })).max(8),
   eatMore: z.array(foodGuideItem).max(8),
+  discussionExamples: z.array(foodGuideItem).max(8).optional(),
   limit: z.array(foodGuideItem).max(8),
   careNotes: z.array(foodGuideItem).max(6).optional(),
   sources: z.array(z.object({
@@ -46,7 +47,7 @@ const approvedFoodGuideSchema = z.object({
 }).superRefine((guide, context) => {
   const sourceIds = new Set(guide.sources.map(source => source.id));
   if (sourceIds.size !== guide.sources.length) context.addIssue({ code: "custom", path: ["sources"], message: "Food source IDs must be unique" });
-  for (const key of ["proteinLadder", "eatMore", "limit", "careNotes"] as const) {
+  for (const key of ["proteinLadder", "eatMore", "discussionExamples", "limit", "careNotes"] as const) {
     guide[key]?.forEach(({ sourceId }, index) => {
       if (!sourceIds.has(sourceId)) context.addIssue({ code: "custom", path: [key, index, "sourceId"], message: "Food source is missing" });
     });
