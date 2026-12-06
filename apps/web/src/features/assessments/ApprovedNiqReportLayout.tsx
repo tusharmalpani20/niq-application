@@ -84,7 +84,7 @@ function Cover({ report, organizationName }: { report: GeneratedReport; organiza
     <img className="ar-cover-dna" src={`${artworkRoot}/dna.svg`} alt=""/>
     <div className="ar-cover-details">
       <p><strong>{report.patient.displayName}</strong> · {report.assessment.reference} · {report.patient.reference}</p>
-      {(source || assessedOn) && <p>{[source && `Issued by ${source}`, assessedOn && `Assessed on ${reportDate(assessedOn)}`].filter(Boolean).join(" · ")}</p>}
+      {(source || assessedOn) && <p>{[source && `Issued by ${source}`, assessedOn && `Assessed on ${reportDate(assessedOn, report.assessment.facilityTimezone)}`].filter(Boolean).join(" · ")}</p>}
     </div>
   </section>;
 }

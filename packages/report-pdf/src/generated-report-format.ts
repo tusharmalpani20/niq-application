@@ -1,11 +1,18 @@
 import { assessmentOptionDisplayLabel, type GeneratedReport } from "@niq/application-contracts";
 
-export const reportDate = (value: string | null | undefined) => {
+const reportDateOptions = { day: "numeric", month: "short", year: "numeric" } as const;
+const utcReportDate = new Intl.DateTimeFormat("en-GB", { ...reportDateOptions, timeZone: "UTC" });
+
+export const reportDate = (value: string | null | undefined, timeZone?: string | null) => {
   if (!value) return "Not recorded";
   const parsed = new Date(value);
-  // Saved report evidence and narrative use the ISO calendar date. Keep the
-  // displayed date stable across the server and a viewer's local time zone.
-  return Number.isNaN(parsed.getTime()) ? "Not recorded" : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(parsed);
+  if (Number.isNaN(parsed.getTime())) return "Not recorded";
+  if (timeZone && !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+    try { return new Intl.DateTimeFormat("en-GB", { ...reportDateOptions, timeZone }).format(parsed); }
+    catch (error) { if (!(error instanceof RangeError)) throw error; }
+  }
+  // Date-only values already identify the intended calendar day.
+  return utcReportDate.format(parsed);
 };
 
 export const reportAge = (birth: string | null, at: string | null) => {

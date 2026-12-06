@@ -359,18 +359,21 @@ export class GeneratedReportService {
     const [row] = await this.service.db.select().from(generatedReportArtifacts).where(and(eq(generatedReportArtifacts.organizationId,org),eq(generatedReportArtifacts.reportId,reportId)));
     return row;
   }
-  private async assessmentFacilityName(assessment:WorkflowRow):Promise<string|null> {
+  private async assessmentFacility(assessment:WorkflowRow):Promise<{name:string;timezone:string}|null> {
     if (!assessment.facilityId) return null;
-    const [facility]=await this.service.db.select({name:facilities.name}).from(facilities).where(and(
+    const [facility]=await this.service.db.select({name:facilities.name,timezone:facilities.timezone}).from(facilities).where(and(
       eq(facilities.organizationId,assessment.organizationId),eq(facilities.id,assessment.facilityId)));
-    return facility?.name ?? null;
+    return facility ?? null;
   }
   private async dto(row: ReportRow, assessment: WorkflowRow): Promise<GeneratedReport> {
     if (!row.content) throw new ServiceError("CONFLICT","The report is still generating.");
     const data = this.service.unseal<ReportData>(row.content);
     const artifact = await this.artifact(row.organizationId,row.id);
+    const facility = await this.assessmentFacility(assessment);
     const stale = row.status === "STALE" || this.currentFingerprint(assessment,data.assessment.checksum,data.decision) !== row.sourceFingerprint;
-    return { ...data,assessment:{...data.assessment,facilityName:await this.assessmentFacilityName(assessment)},id:row.id,revision:row.revision,status:stale?"STALE":row.status as GeneratedReport["status"],approvedAt:row.approvedAt?.toISOString() ?? null,
+    return { ...data,assessment:{...data.assessment,facilityName:facility?.name ?? null,
+      facilityTimezone:data.assessment.facilityTimezone ?? facility?.timezone ?? null},id:row.id,revision:row.revision,
+      status:stale?"STALE":row.status as GeneratedReport["status"],approvedAt:row.approvedAt?.toISOString() ?? null,
       artifact:artifact && artifact.revision === row.revision ? {sha256:artifact.sha256,size:artifact.size,uploadedAt:artifact.uploadedAt.toISOString(),brandingFingerprint:artifact.brandingFingerprint}:null };
   }
   async read(actor: Principal, org: string, id: string): Promise<{report: GeneratedReport | null; generation: {status:"QUEUED"|"GENERATING"|"FAILED"|"READY";failureCode:string|null}|null}> {
@@ -667,10 +670,12 @@ export class GeneratedReportService {
         throw new ScoringReportContentError("invalid","RULE_VERSION_MISMATCH");
       const normalized=normalizeGuidance(generated,frozen.manifest);
       const { answered, total } = getAssessmentAnswerCoverage(frozen.manifest, frozen.answers);
+      const facility = await this.assessmentFacility(assessment);
       const data:ReportData={
         runId:generated.runId,model:generated.model,promptVersion:generated.promptVersion,generatedAt:new Date().toISOString(),
         patient:{displayName:patient.displayName,reference:patient.reference,dateOfBirth:patient.dateOfBirth,gender:patient.gender},
-        assessment:{id,reference:formatAssessmentReference(assessment.serialNumber),facilityName:await this.assessmentFacilityName(assessment),completedAt:assessment.completedAt!.toISOString(),recordedAt:submission.createdAt.toISOString(),
+        assessment:{id,reference:formatAssessmentReference(assessment.serialNumber),facilityName:facility?.name ?? null,
+          facilityTimezone:facility?.timezone ?? null,completedAt:assessment.completedAt!.toISOString(),recordedAt:submission.createdAt.toISOString(),
           submissionId:source.submissionId,scoreRevision:source.scoreRevision,ruleVersionId:generated.ruleVersionId,checksum:generated.checksum},
         assessmentAnswerCoverage:{answered,total},
         ...(decision.reportFormat ? { missingReportInputs: missingApprovedReportInputs(facts,frozen.manifest) } : {}),

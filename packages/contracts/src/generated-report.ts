@@ -85,7 +85,10 @@ export type GeneratedReport = {
   generatedAt: string;
   approvedAt: string | null;
   patient: { displayName: string; reference: string; dateOfBirth: string; gender: string };
-  assessment: { id: string; reference: string; facilityName?: string | null; completedAt: string; recordedAt?: string; submissionId: string; scoreRevision: number; ruleVersionId: string; checksum: string };
+  assessment: {
+    id: string; reference: string; facilityName?: string | null; facilityTimezone?: string | null;
+    completedAt: string; recordedAt?: string; submissionId: string; scoreRevision: number; ruleVersionId: string; checksum: string;
+  };
   /** Applicable, non-calculated questions in the submitted assessment. */
   assessmentAnswerCoverage?: { answered: number; total: number };
   /** Missing inputs relevant to the approved report, derived from the frozen submission. */

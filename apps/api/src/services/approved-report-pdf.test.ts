@@ -125,6 +125,22 @@ test("approved report print assets and HTML share all sections and keep branding
   expect(inner).not.toContain("EIOMS");
 });
 
+test.each([
+  ["Asia/Kolkata", "2026-12-05T18:29:59Z", "5 Dec 2026"],
+  ["Asia/Kolkata", "2026-12-05T18:45:00Z", "6 Dec 2026"],
+  ["America/Los_Angeles", "2026-12-05T18:45:00Z", "5 Dec 2026"],
+  ["America/Los_Angeles", "2026-12-06T02:00:00Z", "5 Dec 2026"],
+  ["America/Los_Angeles", "2026-12-06", "6 Dec 2026"],
+  [undefined, "2026-12-05T18:45:00Z", "5 Dec 2026"],
+  ["Invalid/Zone", "2026-12-05T18:45:00Z", "5 Dec 2026"],
+] as const)("the cover shows the clinical review date for facility time zone %s at %s", async (facilityTimezone, completedAt, expected) => {
+  const html = await renderGeneratedReportHtml({
+    ...report, assessment: { ...report.assessment, completedAt, facilityTimezone, recordedAt: "2026-12-04T12:00:00Z" },
+    approvedAt: "2026-12-07T12:00:00Z", generatedAt: "2026-12-08T12:00:00Z",
+  }, brand);
+  expect(html.match(/Assessed on ([^<]+)/g)).toEqual([`Assessed on ${expected}`]);
+});
+
 test("At a Glance prints the saved missing inputs beside assessment completion", async () => {
   const html = await renderGeneratedReportHtml({
     ...report,
