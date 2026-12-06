@@ -499,6 +499,64 @@ test("the cycle map prints supplied actions with citations and retains the match
   expect(page).toContain("Toxicities: Neutropenia");
 });
 
+const cycleMetadata = {
+  days: 21 as const, overview: "General timing varies by regimen.",
+  phases: [{ label: "Pre-cycle", startDay: 15, endDay: 21 }, { label: "Nadir", startDay: 7, endDay: 14 }],
+  sections: [], referenceIds: ["cycle:1"],
+};
+
+test("empty Anticipate pages are omitted and the remaining headings and footers follow the page order", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    for (const cycle of [undefined, cycleMetadata]) {
+      await page.setContent(await renderGeneratedReportHtml({
+        ...report,
+        reportSections: { ...report.reportSections!, cycle, drugClassRows: [], references: [{ id: "cycle:1", text: "Cycle source." },
+          ...Array.from({ length: 60 }, (_, index) => ({ id: `reference:${index + 1}`,
+            text: `Saved publication ${index + 1}. ${"Full bibliographic details for this approved reference. ".repeat(4)}` }))],
+          monitoring: { ...monitoring, measurements: [{ id: "electrolytes", parameter: "Magnesium",
+            followUp: "Pre-cycle magnesium (platinum guidance).", referenceIds: ["cycle:1"] }] } },
+      }, brand));
+      await page.emulateMedia({ media: "print" });
+      await page.evaluate(waitForApprovedReportMedia, undefined);
+      await page.evaluate(paginateApprovedReport, undefined);
+      const expected = ["A. Assess", "B. Act", "C. Monitor", "D. Evidence"];
+      const sections = await page.locator(".ar-page .ar-section-banner .ar-sr-only").allTextContents();
+      expect(sections).toEqual(expected);
+      const visibleTitles = await page.locator(".ar-page .ar-section-banner svg > text:first-of-type").allTextContents();
+      expect(visibleTitles).toEqual(expected);
+      for (const title of expected) expect(await page.locator(`[data-report-title="${title}"][aria-label="${title}"]`).count()).toBeGreaterThan(0);
+      const footers = await page.locator(".ar-foot-number").allTextContents();
+      expect(footers).toEqual(footers.map((_, index) => String(index + 2)));
+      const act = page.locator('[data-report-title="B. Act"]');
+      expect(await act.first().innerText()).toContain("Foods to focus on");
+      const monitor = page.locator('[data-report-title="C. Monitor"]');
+      expect(await monitor.first().innerText()).toContain("Pre-cycle magnesium (platinum guidance).");
+      expect(await monitor.locator('a[href="#ar-cycle-pre-cycle"]').count()).toBe(0);
+      const evidenceContinuations = await page.locator('[data-report-title="D. Evidence"] .ar-continued-title').allTextContents();
+      expect(evidenceContinuations.length).toBeGreaterThan(0);
+      expect(evidenceContinuations.every(title => title === "D. Evidence · continued")).toBe(true);
+    }
+  } finally { await browser.close(); }
+}, 30_000);
+
+test("Anticipate retains applicable effects even when a saved cycle only supplies metadata", async () => {
+  const getAnticipate = (html: string) => html.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
+  const classOnly = getAnticipate(await renderGeneratedReportHtml({
+    ...report, reportSections: { ...report.reportSections!, cycle: cycleMetadata, drugClassRows: [longRows[0]!] },
+  }, brand));
+  expect(classOnly).toContain("Supported effect 1");
+  expect(classOnly).not.toContain("General timing varies by regimen.");
+  const cycleOnly = getAnticipate(await renderGeneratedReportHtml({
+    ...report, reportSections: { ...report.reportSections!, drugClassRows: [], cycle: { ...cycleMetadata,
+      phaseEffects: [{ label: "Recorded effect", phase: "Nadir", classLabel: "Fixture drug class" }] } },
+  }, brand));
+  expect(cycleOnly).toContain("Recorded effect");
+  expect(cycleOnly).not.toContain('id="ar-cycle-pre-cycle"');
+});
+
 test("the report flags planned or current immunotherapy only when no guidance matches", async () => {
   const note = "No guidance matched. Confirm the drug class with the oncology team.";
   const clinicalFacts = [{ label: "Planned treatment", value: "Chemotherapy (Cytotoxic), Immunotherapy" }];
@@ -1085,7 +1143,8 @@ test("drug, cycle and supplement citations share one list while practice markers
     ],
     cycle: {
       days: 21, overview: "", phases: [{ label: "Pre-cycle", startDay: 15, endDay: 21 }],
-      sections: [], referenceIds: ["cycle:6", "cycle:P"],
+      sections: [{ id: "fixture-class", title: "Fixture drug class", panels: [{ heading: "Pre-cycle", guidance: "Saved pre-cycle guidance." }] }],
+      referenceIds: ["cycle:6", "cycle:P"],
     },
     otherSupplements: {
       entries: [
@@ -1155,7 +1214,7 @@ test("approved supplement table displays matched catalog images before the patie
     expect(contents.products).not.toContain("Unselected product");
     const handout = contents.titles.indexOf("Your plan in plain words");
     expect(contents.titles[handout - 1]).toBe("Supplements");
-    expect(contents.titles[handout + 1]).toBe("D. Monitor");
+    expect(contents.titles[handout + 1]).toBe("C. Monitor");
   } finally { await browser.close(); }
   const pdf = await renderGeneratedReportPdf(reportWithProducts, brand);
   expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");

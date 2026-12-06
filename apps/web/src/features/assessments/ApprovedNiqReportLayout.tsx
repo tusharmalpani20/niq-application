@@ -22,12 +22,12 @@ const numberRange = ({ min, max }: { min: number; max: number }) => min === max
   ? numberText.format(min)
   : `${numberText.format(min)}–${numberText.format(max)}`;
 
-const sectionTitles: Record<SectionArt, string> = {
-  assess: "A. Assess",
-  anticipate: "B. Anticipate",
-  act: "C. Act",
-  monitor: "D. Monitor",
-  evidence: "E. Evidence",
+const sectionNames: Record<SectionArt, string> = {
+  assess: "Assess",
+  anticipate: "Anticipate",
+  act: "Act",
+  monitor: "Monitor",
+  evidence: "Evidence",
 };
 
 function assessedMetric(report: GeneratedReport, id: string) {
@@ -98,8 +98,7 @@ function ReportPage({ title, index, report, children }: {
   </section>;
 }
 
-function SectionBanner({ section, subtitle, compact }: { section: SectionArt; subtitle?: string; compact?: boolean }) {
-  const title = sectionTitles[section];
+function SectionBanner({ section, title, subtitle, compact }: { section: SectionArt; title: string; subtitle?: string; compact?: boolean }) {
   return <div className="ar-section-banner">
     <h2 className="ar-sr-only">{title}</h2>
     <svg aria-hidden="true" className="ar-chart" viewBox={`0 0 515 ${compact ? 62 : 112}`}>
@@ -337,7 +336,7 @@ function glimCriterionResult(status: keyof typeof glimCriterionLabels) {
   return { result: glimCriterionLabels[status], tone: status === "not_recorded" ? " ar-chip-violet" : status === "normal" ? " ar-chip-green" : "" };
 }
 const assessNutritionTargetsAnchor = "ar-assess-nutrition-targets";
-function AssessmentSection({ report }: { report: GeneratedReport }) {
+function AssessmentSection({ report, title }: { report: GeneratedReport; title: string }) {
   const { cachexia, glimBmi, glimCriteria, nutritionTargets } = report.reportSections ?? {};
   const interpretation = report.narrative.keyFindings;
   const sixMonthWeight = assessedMetric(report, "weight_six_months_kg");
@@ -367,7 +366,7 @@ function AssessmentSection({ report }: { report: GeneratedReport }) {
     { label: "Co-morbidities", value: clinicalFact(report, "Other conditions") },
   ].filter(observation => observation.value);
   return <>
-    <SectionBanner section="assess" subtitle="Nutrition screening · weight and nutrition targets" compact/>
+    <SectionBanner section="assess" title={title} subtitle="Nutrition screening · weight and nutrition targets" compact/>
     <h2 className="ar-h1">Nutrition diagnosis &amp; cachexia staging</h2>
     <div>
       <h3 className="ar-h2">Cachexia continuum</h3>
@@ -441,20 +440,24 @@ function preCycleCardHeading(panels: readonly { heading: string }[]) {
     : "Pre-cycle · Before dosing";
 }
 
-function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
-  report: GeneratedReport; refs: ReportBibliography; immunotherapyGuidanceMissing: boolean;
-}) {
+function anticipateCycleContent(report: GeneratedReport) {
   const cycle = report.reportSections?.cycle;
+  if (!cycle) return undefined;
   const filterFood = reportFoodExamples(report);
   const cumulativeHeading = /^Late \/ cumulative\b/iu;
   const isCumulative = (heading: string) => cumulativeHeading.test(heading);
   const checkpointTimingSentence = /Immune-related effects (?:of checkpoint inhibitors )?can occur at any time[^.]*\.?/iu;
-  const checkpointTiming = cycle?.overview.match(checkpointTimingSentence)?.[0];
-  const cycleOverview = cycle?.overview.replace(checkpointTimingSentence, "").trim();
-  const cumulativeEffects = cycle?.sections.flatMap(section => section.panels
-    .filter(panel => panel.guidance && isCumulative(panel.heading))
-    .map(({ heading, guidance }) => {
-      const wording = filterFood(guidance);
+  const checkpointTiming = cycle.overview.match(checkpointTimingSentence)?.[0];
+  const overview = cycle.overview.replace(checkpointTimingSentence, "").trim();
+  const sections = cycle.sections.map(section => ({
+    ...section, panels: section.panels.flatMap(panel => {
+      const guidance = filterFood(panel.guidance).trim();
+      return guidance ? [{ ...panel, guidance }] : [];
+    }),
+  }));
+  const cumulativeEffects = sections.flatMap(section => section.panels
+    .filter(panel => isCumulative(panel.heading))
+    .map(({ heading, guidance: wording }) => {
       const immuneRelated = /immune-related/iu.test(wording);
       return {
         label: immuneRelated ? "Immune-related adverse effects"
@@ -464,19 +467,40 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
         period: immuneRelated && checkpointTiming ? "any time" : heading.replace(cumulativeHeading, "").trim() || heading,
         guidance: immuneRelated && checkpointTiming ? `${wording.replace(/[.!?]?$/u, ".")} ${checkpointTiming}` : wording,
       };
-    })) ?? [];
-  const chartRows: CycleChartRow[] = [...cumulativeEffects, ...(cycle?.windows ?? [])];
-  const firstChartDay = chartRows.some(row => "startDay" in row && row.startDay === 0) ? 0 : 1;
-  const phaseOf = (heading: string) => cycle?.phases.find(({ label }) => heading === label ||
+    }));
+  const chartRows: CycleChartRow[] = [...cumulativeEffects, ...(cycle.windows ?? [])];
+  const phaseOf = (heading: string) => cycle.phases.find(({ label }) => heading === label ||
     heading.startsWith(`${label}\n`) || heading.startsWith(`${label} `))?.label;
-  const actionPhases = new Set(cycle?.actions?.map(action => action.phase));
-  const extraSections = cycle?.sections.flatMap(section => {
+  const phaseCards = [...cycle.phases].sort((a, b) => Number(b.label === "Pre-cycle") - Number(a.label === "Pre-cycle")).flatMap(phase => {
+    const items = sections.flatMap(section => section.panels
+      .filter(panel => phaseOf(panel.heading) === phase.label && !isCumulative(panel.heading))
+      .map(panel => ({ classLabel: section.title, id: section.id, ...panel })));
+    const actions = (cycle.actions ?? []).flatMap(action => {
+      if (action.phase !== phase.label) return [];
+      const text = filterFood(action.text).trim();
+      return text ? [{ ...action, text }] : [];
+    });
+    const watch = [...new Set(cycle.phaseEffects?.filter(effect => effect.phase === phase.label).map(effect => effect.label))];
+    return items.length || actions.length || watch.length ? [{ phase, items, actions, watch }] : [];
+  });
+  const actionPhases = new Set(phaseCards.filter(card => card.actions.length).map(card => card.phase.label));
+  const extraSections = sections.flatMap(section => {
     const panels = section.panels.filter(panel => {
       const phase = phaseOf(panel.heading);
-      return panel.guidance && !isCumulative(panel.heading) && (!phase || actionPhases.has(phase));
+      return !isCumulative(panel.heading) && (!phase || actionPhases.has(phase));
     });
-    return panels.length || section.note ? [{ ...section, panels }] : [];
-  }) ?? [];
+    return panels.length || section.note?.trim() ? [{ ...section, panels }] : [];
+  });
+  // The cycle duration, overview and citations can be present without any applicable guidance.
+  if (!chartRows.length && !phaseCards.length && !extraSections.length) return undefined;
+  return { days: cycle.days, referenceIds: cycle.referenceIds, overview, chartRows, phaseCards, extraSections };
+}
+
+function AnticipateSection({ report, title, refs, cycle, immunotherapyGuidanceMissing }: {
+  report: GeneratedReport; title: string; refs: ReportBibliography; cycle: ReturnType<typeof anticipateCycleContent>;
+  immunotherapyGuidanceMissing: boolean;
+}) {
+  const firstChartDay = cycle?.chartRows.some(row => "startDay" in row && row.startDay === 0) ? 0 : 1;
   const byClass = new Map<string, NonNullable<typeof report.reportSections>["drugClassRows"]>();
   for (const row of report.reportSections?.drugClassRows ?? []) {
     const group = byClass.get(row.classLabel);
@@ -484,44 +508,40 @@ function AnticipateSection({ report, refs, immunotherapyGuidanceMissing }: {
     else byClass.set(row.classLabel, [row]);
   }
   return <>
-    <SectionBanner section="anticipate" compact={Boolean(cycle)} subtitle={cycle ? `${cycle.days}-day cycle · align to the prescribed regimen` : "Treatment-related nutrition guidance"}/>
+    <SectionBanner section="anticipate" title={title} compact={Boolean(cycle)} subtitle={cycle ? `${cycle.days}-day cycle · align to the prescribed regimen` : "Treatment-related nutrition guidance"}/>
     <h2 className="ar-h1">{cycle ? "Cycle-day toxicity map: when to act" : "Treatment effects to watch"}</h2>
     {immunotherapyGuidanceMissing && <ImmunotherapyCoverageNote/>}
     {cycle ? <>
-      {cycleOverview && <p className="ar-lead">{cycleOverview}</p>}
-      {chartRows.length > 0 && !cycleOverview && <p className="ar-small ar-cycle-note">The bars show when effects may occur for the recorded drug classes.</p>}
-      {Array.from({ length: Math.ceil(chartRows.length / rowsPerCycleChart) }, (_, index) =>
+      {cycle.overview && <p className="ar-lead">{cycle.overview}</p>}
+      {cycle.chartRows.length > 0 && !cycle.overview && <p className="ar-small ar-cycle-note">The bars show when effects may occur for the recorded drug classes.</p>}
+      {Array.from({ length: Math.ceil(cycle.chartRows.length / rowsPerCycleChart) }, (_, index) =>
         <PhaseTimeline key={index} days={cycle.days} firstDay={firstChartDay}
-          rows={chartRows.slice(index * rowsPerCycleChart, (index + 1) * rowsPerCycleChart)}/>)}
-      <div className="ar-card-grid ar-card-grid-3 ar-cycle-phase-cards" data-ar-grid>
-        {[...cycle.phases].sort((a, b) => Number(b.label === "Pre-cycle") - Number(a.label === "Pre-cycle")).map(phase => {
-          const items = cycle.sections.flatMap(section => section.panels
-            .filter(panel => panel.guidance && phaseOf(panel.heading) === phase.label)
-            .map(panel => ({ classLabel: section.title, id: section.id, ...panel })));
-          const actions = cycle.actions?.filter(action => action.phase === phase.label) ?? [];
-          const watch = [...new Set(cycle.phaseEffects?.filter(effect => effect.phase === phase.label).map(effect => effect.label))];
+          rows={cycle.chartRows.slice(index * rowsPerCycleChart, (index + 1) * rowsPerCycleChart)}/>)}
+      {cycle.phaseCards.length > 0 && <div className="ar-card-grid ar-card-grid-3 ar-cycle-phase-cards" data-ar-grid>
+        {cycle.phaseCards.map(({ phase, items, actions, watch }) => {
           const isPreCycle = phase.label === "Pre-cycle";
           return <section className="ar-card ar-phase-card" key={phase.label} data-phase={phase.label}
             id={isPreCycle ? preCycleGuideAnchor : undefined}>
           <h3 className="ar-card-head"><ReportIcon name={phaseIcons[phase.label] ?? "cyclePreparation"}/>
             {isPreCycle ? preCycleCardHeading(items) : `${phase.label} (D${phase.startDay}–D${phase.endDay})`}
           </h3>
-          {actions.length > 0 ? <ul className="ar-phase-actions">{watch.length > 0 &&
-            <li className="ar-phase-watch"><b>Watch for</b> · {watch.join(", ")}</li>}{actions.map(action => <li key={action.label}>
-            <b>{action.label}</b> · {filterFood(action.text)} <Citations ids={action.referenceIds} refs={refs}/>
-          </li>)}</ul> : items.length > 0 && <ul>{items.map(item =>
-            <li key={`${item.id}-${item.heading}`}><b>{item.classLabel}</b> · {filterFood(item.guidance)}</li>)}</ul>}
+          <ul className={actions.length || !items.length ? "ar-phase-actions" : undefined}>
+            {watch.length > 0 && (actions.length > 0 || !items.length) && <li className="ar-phase-watch"><b>Watch for</b> · {watch.join(", ")}</li>}
+            {actions.length > 0 ? actions.map(action => <li key={action.label}>
+              <b>{action.label}</b> · {action.text} <Citations ids={action.referenceIds} refs={refs}/>
+            </li>) : items.map(item => <li key={`${item.id}-${item.heading}`}><b>{item.classLabel}</b> · {item.guidance}</li>)}
+          </ul>
           </section>;
         })}
-      </div>
-      {extraSections.length > 0 && <div className="ar-two ar-cycle-details" data-ar-grid>
-        {extraSections.map(section => <section className="ar-cycle-section" key={section.id}>
+      </div>}
+      {cycle.extraSections.length > 0 && <div className="ar-two ar-cycle-details" data-ar-grid>
+        {cycle.extraSections.map(section => <section className="ar-cycle-section" key={section.id}>
           <h3 className="ar-h2">{section.title}</h3>
           {section.note && <p className="ar-small ar-cycle-note">{section.note}</p>}
           {section.panels.length > 0 && <table className="ar-table" aria-label={section.title}>
             <thead><tr><th style={{ width: "34%" }}>Phase</th><th>Guidance</th></tr></thead>
-            <tbody>{section.panels.filter(panel => panel.guidance).map((panel, index) => <tr key={index}>
-              <td className="ar-table-lines ar-value">{panel.heading}</td><td className="ar-table-lines">{filterFood(panel.guidance)}</td>
+            <tbody>{section.panels.map((panel, index) => <tr key={index}>
+              <td className="ar-table-lines ar-value">{panel.heading}</td><td className="ar-table-lines">{panel.guidance}</td>
             </tr>)}</tbody>
           </table>}
         </section>)}
@@ -661,11 +681,11 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
   </>;
 }
 
-function Foods({ report }: { report: GeneratedReport }) {
+function Foods({ report, title }: { report: GeneratedReport; title: string }) {
   const diet = clinicalFact(report, "Diet Preference");
   const foodGuide = report.reportEditorial?.foodGuide;
   const heading = <>
-    <SectionBanner section="act" subtitle={diet || "Nutrition and treatment guidance"}/>
+    <SectionBanner section="act" title={title} subtitle={diet || "Nutrition and treatment guidance"}/>
     <h2 className="ar-h1">Foods to focus on</h2>
   </>;
   // Keep the verified food guide clear of older food examples that did not
@@ -935,7 +955,9 @@ function MonitorTrigger({ text }: { text: string }) {
 
 const preCycleMagnesiumGuidance = "Pre-cycle magnesium (platinum guidance).";
 
-function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBibliography }) {
+function Monitor({ report, refs, title, hasPreCycleGuide }: {
+  report: GeneratedReport; refs: ReportBibliography; title: string; hasPreCycleGuide: boolean;
+}) {
   const { steps = [], measurements = [], checklist = [] } = report.reportSections?.monitoring ?? {};
   const orderedSteps = [...steps].sort((left, right) => supportSteps[left.key].number - supportSteps[right.key].number);
   const checkPosition = (id: string) => clinicianCheckOrder.get(id) ?? clinicianCheckOrder.size;
@@ -951,11 +973,9 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
   const hasFollowUp = schedule.some(({ followUp }) => followUp?.trim());
   const hasTrigger = schedule.some(({ trigger }) => trigger?.trim());
   const firstLabRow = schedule.findIndex(({ id }) => labMeasurementIds.has(id));
-  const cycle = report.reportSections?.cycle;
-  const hasPreCycleGuide = cycle?.phases.some(({ label }) => label === "Pre-cycle");
-  const cycleReferences = new Set(cycle?.referenceIds);
+  const cycleReferences = new Set(report.reportSections?.cycle?.referenceIds);
   return <>
-    <SectionBanner section="monitor" subtitle="Follow-up observations and care-team actions"/>
+    <SectionBanner section="monitor" title={title} subtitle="Follow-up observations and care-team actions"/>
     <h2 className="ar-h1">Monitoring &amp; escalation pathway</h2>
     {steps.length > 0 && <section className="ar-flow-block">
       <h3 className="ar-h2 ar-monitor-ladder-heading">Nutrition support escalation ladder<Citations ids={steps.flatMap(step => step.referenceIds ?? [])} refs={refs}/></h3>
@@ -1019,10 +1039,10 @@ function Monitor({ report, refs }: { report: GeneratedReport; refs: ReportBiblio
   </>;
 }
 
-function Evidence({ refs, completion }: { refs: ReportBibliography; completion: number | null }) {
+function Evidence({ refs, completion, title }: { refs: ReportBibliography; completion: number | null; title: string }) {
   const hasPracticeNote = [...refs.citationsBySource.values()].includes("P");
   return <>
-    <SectionBanner section="evidence" subtitle="References and clinical use"/>
+    <SectionBanner section="evidence" title={title} subtitle="References and clinical use"/>
     <h2 className="ar-h1">References &amp; medico-legal statement</h2>
     {refs.entries.length > 0 && <div className="ar-reference-list ar-flow-block" data-ar-list>
       {refs.entries.map(reference => <p className="ar-reference" id={`ar-ref-${reference.number}`} key={reference.id}>
@@ -1057,6 +1077,9 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
   const immunotherapyGuidanceMissing = /(?:^|,)\s*immunotherapy\s*(?:,|$)/iu.test(treatment ?? "") &&
     !sections?.drugClassRows.some(row => row.treatmentTypeId === "current_cancer_treatment_immunotherapy");
   const hasReckoner = Boolean(sections?.drugClassRows.length);
+  const anticipateCycle = anticipateCycleContent(report);
+  const immunotherapyNoticeInAnticipate = !hasReckoner && immunotherapyGuidanceMissing;
+  const hasPreCycleGuide = anticipateCycle?.phaseCards.some(({ phase }) => phase.label === "Pre-cycle") ?? false;
   const coverage = report.assessmentAnswerCoverage;
   const completion = coverage && coverage.total > 0
     ? Math.floor(100 * Math.min(coverage.answered, coverage.total) / coverage.total) : null;
@@ -1066,17 +1089,22 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
   const pages: Array<{ title: string; content: ReactNode }> = [
     { title: "At a Glance", content: <AtAGlance report={report} completion={completion}/> },
     { title: "Vital IQ", content: <VitalIq report={report}/> },
-    { title: "A. Assess", content: <AssessmentSection report={report}/> },
-    { title: "B. Anticipate", content: <AnticipateSection report={report} refs={refs} immunotherapyGuidanceMissing={!hasReckoner && immunotherapyGuidanceMissing}/> },
   ];
+  let sectionIndex = 0;
+  const addSection = (section: SectionArt, content: (title: string) => ReactNode) => {
+    const title = `${String.fromCharCode(65 + sectionIndex++)}. ${sectionNames[section]}`;
+    pages.push({ title, content: content(title) });
+  };
+  addSection("assess", title => <AssessmentSection title={title} report={report}/>);
+  if (anticipateCycle || hasReckoner || immunotherapyNoticeInAnticipate)
+    addSection("anticipate", title => <AnticipateSection title={title} report={report} refs={refs} cycle={anticipateCycle}
+      immunotherapyGuidanceMissing={immunotherapyNoticeInAnticipate}/>);
   if (hasReckoner) pages.push({ title: "Clinician ready reckoner", content: <ClinicianReckoner report={report} refs={refs} immunotherapyGuidanceMissing={immunotherapyGuidanceMissing}/> });
-  pages.push({ title: "C. Act", content: <Foods report={report}/> });
+  addSection("act", title => <Foods title={title} report={report}/>);
   if (hasSupplements) pages.push({ title: "Supplements", content: <Supplements report={report} refs={refs} productNotes={productNotes} entries={supplementEntries}/> });
-  pages.push(
-    { title: "Your plan in plain words", content: <PatientPlan report={report}/> },
-    { title: "D. Monitor", content: <Monitor report={report} refs={refs}/> },
-    { title: "E. Evidence", content: <Evidence refs={refs} completion={completion}/> },
-  );
+  pages.push({ title: "Your plan in plain words", content: <PatientPlan report={report}/> });
+  addSection("monitor", title => <Monitor title={title} report={report} refs={refs} hasPreCycleGuide={hasPreCycleGuide}/>);
+  addSection("evidence", title => <Evidence title={title} refs={refs} completion={completion}/>);
   return <article className="niq-approved-report" aria-label="Nutritional Assessment Report">
     <Cover report={report} organizationName={organizationName}/>
     {pages.map((page, index) => <ReportPage key={page.title} title={page.title} index={index + 2} report={report}>{page.content}</ReportPage>)}
