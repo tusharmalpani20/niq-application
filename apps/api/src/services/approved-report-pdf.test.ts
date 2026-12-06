@@ -1133,6 +1133,51 @@ test("the food guide shows verified servings and a plate illustration without so
   expect(renalHtml.slice(renalHtml.indexOf('data-report-title="E. Evidence"'))).toContain(renalSource.url);
 }, 30_000);
 
+test("the standard food card uses practical suggestions based on recorded appetite and nausea", async () => {
+  const source = { id: "food-source", title: "Fixture food reference" };
+  const nausea = { id: "food_safety_nci_nausea", title: "Fixture nausea guidance" };
+  const foods = ["Boiled lentils, unsalted", "Cooked white rice, unsalted", "Boiled carrots, unsalted"];
+  const guide: ApprovedFoodGuide = {
+    allergyStatus: "unknown",
+    plateGroups: [
+      { id: "protein", label: "Protein", foods: [foods[0]!] },
+      { id: "starch", label: "Starch", foods: [foods[1]!] },
+      { id: "vegetables", label: "Vegetables", foods: [foods[2]!] },
+    ],
+    proteinLadder: [{ foodId: "lentils", label: foods[0]!, servingGrams: 80, proteinGrams: 7, sourceId: source.id }],
+    eatMore: foods.map(food => ({ text: `You could include ${food.toLowerCase()} in a meal.`, sourceId: source.id })),
+    limit: [{ text: "Limit fried foods if they make you feel sick.", sourceId: nausea.id }],
+    sources: [source, nausea],
+  };
+  const metrics: GeneratedReport["metrics"] = [{ id: "appetite_status", label: "Appetite", value: "Reduced", source: "assessment" }];
+  const makeHtml = (foodGuide: ApprovedFoodGuide, observations = metrics) => renderGeneratedReportHtml({
+    ...report, metrics: observations, reportEditorial: { priorities: [], foodGuide },
+  }, brand);
+  const html = await makeHtml(guide);
+  for (const text of [
+    "Start with a few bites of boiled lentils (unsalted) when your appetite is low.",
+    "Try cooked white rice (unsalted) as a plain side on days you feel sick.",
+    "Add boiled carrots (unsalted) to a meal you already enjoy.",
+    "Limit fried foods if they make you feel sick.",
+    "Your plate at main meals", "Protein ladder", "Food allergy information is missing.",
+  ]) expect(html).toContain(text);
+  expect(html).not.toContain("You could include");
+
+  const withoutSymptoms = await makeHtml({ ...guide, limit: [] }, []);
+  expect(withoutSymptoms).not.toContain("when your appetite is low");
+  expect(withoutSymptoms).not.toContain("on days you feel sick");
+
+  for (const id of ["assessment_kidney_condition", "assessment_swallowing"]) {
+    const clinicalGuide = {
+      ...guide, careNotes: [{ text: "Confirm food choices with your care team.", sourceId: id }],
+      sources: [...guide.sources, { id, title: "Fixture care team guidance" }],
+    };
+    const clinicalHtml = await makeHtml(clinicalGuide);
+    expect(clinicalHtml).toContain(guide.eatMore[0]!.text);
+    expect(clinicalHtml).toContain("Confirm food choices with your care team.");
+  }
+}, 30_000);
+
 test("Act includes the approved illustration and labels kidney food examples as discussion items", async () => {
   const source = { id: "kidney_food", title: "Fixture renal food examples", url: "https://example.com/renal-food" };
   const assessmentSource = { id: "assessment_kidney_condition", title: "Recorded kidney condition" };

@@ -1,5 +1,6 @@
-import type { ApprovedFoodGuide } from "@niq/application-contracts";
+import type { ApprovedFoodGuide, GeneratedReport } from "@niq/application-contracts";
 import { ReportIcon } from "./approved-report-art";
+import { practicalFoodTips } from "./approved-report-food-tips";
 
 const plateLabels = {
   protein: "Protein",
@@ -15,7 +16,7 @@ function plateExample(food: string) {
   return shortFoodLabel(food).replace(/^(?:boiled|cooked|soft)\s+/i, "");
 }
 
-export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide }) {
+export function ApprovedReportFoodGuide({ guide, metrics }: { guide: ApprovedFoodGuide; metrics: GeneratedReport["metrics"] }) {
   const showFoods = guide.allergyStatus !== "unresolved";
   const careNotes = guide.careNotes ?? [];
   const ladder = [...guide.proteinLadder].sort((a, b) => b.proteinGrams - a.proteinGrams);
@@ -25,7 +26,7 @@ export function ApprovedReportFoodGuide({ guide }: { guide: ApprovedFoodGuide })
   const discussionExamples = guide.discussionExamples ?? [];
   const lists = [
     { title: discussionExamples.length ? "Food suggestions to discuss" : "Eat more of",
-      options: showFoods ? (discussionExamples.length ? discussionExamples : guide.eatMore) : [], icon: "foodAllowed", tone: "food" },
+      options: showFoods ? (discussionExamples.length ? discussionExamples : practicalFoodTips(guide, metrics)) : [], icon: "foodAllowed", tone: "food" },
     { title: "Limit or avoid", options: showFoods ? guide.limit : guide.limit.filter(item => item.sourceId === "assessment_food_restrictions"), icon: "foodLimited", tone: "caution" },
   ] as const;
   const hasExamples = guide.plateGroups.length > 0 || ladder.length > 0 || lists.some(list => list.options.length > 0);

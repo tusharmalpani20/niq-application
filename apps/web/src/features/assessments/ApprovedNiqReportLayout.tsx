@@ -701,7 +701,7 @@ function Foods({ report, title }: { report: GeneratedReport; title: string }) {
   </>;
   // Keep the verified food guide clear of older food examples that did not
   // undergo its restriction and swallowing checks.
-  if (foodGuide) return <>{heading}<ApprovedReportFoodGuide guide={foodGuide}/></>;
+  if (foodGuide) return <>{heading}<ApprovedReportFoodGuide guide={foodGuide} metrics={report.metrics}/></>;
 
   const nutrition = sentenceList(report.narrative.nutritionAdvice);
   const targets = report.reportSections?.nutritionTargets;
