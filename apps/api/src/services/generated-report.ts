@@ -44,6 +44,16 @@ const fieldLabel = (manifest: AssessmentFormManifest, fieldId: string, optionId:
 const dateOnly = (date: Date | string): string => new Date(date).toISOString().slice(0, 10);
 const nonempty = (text: unknown): text is string => typeof text === "string" && text.trim().length > 0;
 
+export function reportNutritionalStatusLabel(status: string | null, format?: GeneratedReport["decision"]["reportFormat"]): string | undefined {
+  const approved = format === APPROVED_REPORT_FORMAT;
+  switch (status) {
+    case "well_nourished": return "Well nourished";
+    case "moderately_nourished": return approved ? "Moderately malnourished" : "Moderately nourished";
+    case "severely_malnourished": return approved ? "Malnourished" : "Severely malnourished";
+    default: return status || undefined;
+  }
+}
+
 export function reportNeedsClinicalReview(status: ScoringReportContent["status"], issues: string[]): boolean {
   return status === REPORT_REVIEW_REQUIRED || issues.length > 0;
 }
@@ -671,6 +681,7 @@ export class GeneratedReportService {
       const normalized=normalizeGuidance(generated,frozen.manifest);
       const { answered, total } = getAssessmentAnswerCoverage(frozen.manifest, frozen.answers);
       const facility = await this.assessmentFacility(assessment);
+      const nutritionalStatus = reportNutritionalStatusLabel(generated.guidance.carePlan.nutritionalStatus, decision.reportFormat);
       const data:ReportData={
         runId:generated.runId,model:generated.model,promptVersion:generated.promptVersion,generatedAt:new Date().toISOString(),
         patient:{displayName:patient.displayName,reference:patient.reference,dateOfBirth:patient.dateOfBirth,gender:patient.gender},
@@ -682,9 +693,7 @@ export class GeneratedReportService {
         classification:{id:source.risk.id!,label:source.risk.label ?? generated.classification.label,score:source.reviewedScore,
           ...(source.risk.color ? {color:source.risk.color} : {})},
         ...(decision.reportFormat && result.riskCategories?.length ? { riskCategories:result.riskCategories } : {}),
-        ...(generated.guidance.carePlan.nutritionalStatus ? { nutritionalStatus:
-          ({ well_nourished: "Well nourished", moderately_nourished: "Moderately nourished", severely_malnourished: "Severely malnourished" } as Record<string, string>)[generated.guidance.carePlan.nutritionalStatus]
-            ?? generated.guidance.carePlan.nutritionalStatus } : {}),
+        ...(nutritionalStatus ? { nutritionalStatus } : {}),
         ...(frozen.measurementUnits ? {weightDisplayUnit:frozen.measurementUnits.weight} : {}),
         metrics,weightHistory,decision,
         ...(generated.targetResolutions ? { targetResolutions: generated.targetResolutions } : {}),

@@ -4,7 +4,7 @@ import { initializeMonitoring } from "../monitoring";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { nutritionTargetValue } from "@niq/application-report-pdf/format";
 import type { ApprovedReportSections, AssessmentFormManifest, GeneratedReport } from "@niq/application-contracts";
-import { GeneratedReportService, REPORT_REVIEW_REQUIRED, assertGeneratedPdf, assertReadyPdfRefresh, assertReportPdfDownloadable, assertReportReadyForApproval, assertReviewedArtifact, automaticReportCanFinalize, automaticRetryDelay, cleanReportText, finishWeightHistory, reportWeightComparison, normalizeGuidance, normalizeNarrative, prepareNarrativeEdit, publicReportGeneration, reportPredecessorId, preserveReportPdfHold, reportDefersPdf, reportBrandingFingerprint, reportClinicalFacts, reportGenerationIssues, reportNeedsClinicalReview, reportObservations, reportProductCatalog, reportProductPlans, reportToxicityAnswers } from "./generated-report";
+import { GeneratedReportService, REPORT_REVIEW_REQUIRED, assertGeneratedPdf, assertReadyPdfRefresh, assertReportPdfDownloadable, assertReportReadyForApproval, assertReviewedArtifact, automaticReportCanFinalize, automaticRetryDelay, cleanReportText, finishWeightHistory, reportWeightComparison, normalizeGuidance, normalizeNarrative, prepareNarrativeEdit, publicReportGeneration, reportPredecessorId, preserveReportPdfHold, reportDefersPdf, reportBrandingFingerprint, reportClinicalFacts, reportGenerationIssues, reportNeedsClinicalReview, reportNutritionalStatusLabel, reportObservations, reportProductCatalog, reportProductPlans, reportToxicityAnswers } from "./generated-report";
 import { requestScoringReportContent, requestScoringToxicityOptions, ScoringReportContentPending, scoringReportContentSchema } from "./scoring-report-content";
 import { approveGeneratedReportSchema, editGeneratedNarrativeSchema } from "../../../../packages/contracts/src/generated-report";
 import { approvedReportFacts, missingApprovedReportInputs, reportedFoodRestrictions } from "./approved-report-facts";
@@ -26,6 +26,18 @@ const packet = {
       ], notes: [] } },
   }, issues: [],
 };
+
+test("uses the workbook nutrition labels for approved reports and retains the legacy format labels", () => {
+  for (const [status, approved, legacy] of [
+    ["well_nourished", "Well nourished", "Well nourished"],
+    ["moderately_nourished", "Moderately malnourished", "Moderately nourished"],
+    ["severely_malnourished", "Malnourished", "Severely malnourished"],
+  ] as const) {
+    expect(reportNutritionalStatusLabel(status, "approved_niq")).toBe(approved);
+    expect(reportNutritionalStatusLabel(status)).toBe(legacy);
+  }
+  expect(reportNutritionalStatusLabel(null, "approved_niq")).toBeUndefined();
+});
 
 test("reviewed target decisions cross the boundary without private conflict reasoning", () => {
   const targetResolutions = [
