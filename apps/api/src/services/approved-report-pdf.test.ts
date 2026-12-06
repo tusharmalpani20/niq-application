@@ -480,7 +480,11 @@ test("the cycle map prints supplied actions with citations and retains the match
       { heading: "Late / cumulative\nacross cycles", guidance: "Toxicities: Persistent neuropathy." },
     ] }, { id: "antimetabolites", title: "Antimetabolites", panels: [
       { heading: "Late / cumulative D15–D21 and across cycles", guidance: "Toxicities: Persistent diarrhoea and cumulative myelosuppression." },
+    ] }, { id: "alkylating_agents", title: "Alkylating agents", panels: [
+      { heading: "Late / cumulative across cycles", guidance: "TOXICITIES / WATCH\nCumulative myelosuppression, anorexia" },
+      { heading: "Late / cumulative across cycles", guidance: "TOXICITIES / WATCH Cumulative fatigue" },
     ] }, { id: "platinum", title: "Platinum agents", panels: [
+      { heading: "Hot zone D1–D6", guidance: "Toxicities may persist across cycles." },
       { heading: "Late / cumulative across cycles", guidance: "Toxicities: Neuropathy, magnesium and potassium loss, anaemia, renal effects" },
     ] }, { id: "checkpoint", title: "Checkpoint inhibitors", panels: [
       { heading: "Late / cumulative across cycles", guidance: "Toxicities: Immune-related colitis, thyroid dysfunction, hepatitis, diabetes, pneumonitis, myocarditis" },
@@ -503,6 +507,12 @@ test("the cycle map prints supplied actions with citations and retains the match
   expect(page).toContain("<span>Checkpoint inhibitors · any time</span>");
   expect(page).toContain('<p class="ar-lead">Timing varies by regimen.</p>');
   expect(page).toContain(`pneumonitis, myocarditis. ${checkpointTiming}</div>`);
+  expect(page).toContain(">Persistent neuropathy.</div>");
+  expect(page).toContain(">Myelosuppression, anorexia</div>");
+  expect(page).toContain(">Fatigue</div>");
+  expect(page).toContain("Toxicities may persist across cycles.");
+  expect(page).toContain("Persistent diarrhoea and cumulative myelosuppression.");
+  expect(page).not.toMatch(/Toxicities:|TOXICITIES \/ WATCH/iu);
   expect(page).not.toContain("Persistent neuropathy: D");
   expect(page).toContain("Nausea and vomiting: D1–D5 peak");
   expect(page).toContain("Taste change: D2–D14");
@@ -511,8 +521,8 @@ test("the cycle map prints supplied actions with citations and retains the match
   expect(page).toContain("<b>Watch for</b> · Myalgia");
   expect(page).toContain("<b>If nausea occurs</b> · Small, frequent, bland meals.");
   expect(page).toContain('href="#ar-ref-1"');
-  expect(page).toContain("Toxicities: Nausea");
-  expect(page).toContain("Toxicities: Neutropenia");
+  expect(page).toContain(">Nausea</td>");
+  expect(page).toContain("<b>Taxanes</b> · Neutropenia");
 });
 
 const cycleMetadata = {
@@ -598,7 +608,8 @@ test("a 21-day timeline and two drug-class guides fit on the same printed page",
     { label: "Nadir", startDay: 7, endDay: 14 },
   ];
   const classes = ["Taxanes", "Platinum agents"];
-  const guidance = "Toxicities: watch for symptoms during this phase and keep the recorded guidance with the relevant drug class.";
+  const guidance = "watch for symptoms during this phase and keep the recorded guidance with the relevant drug class.";
+  const sourceGuidance = `Toxicities: ${guidance}`;
   const cycle = approvedReportSectionsSchema.shape.cycle.parse({
     days: 21, overview: "The pre-cycle column corresponds to the recovery window of the previous cycle. Certain effects can occur at any time and are not determined by cycle length.",
     referenceIds: ["drug:1"], phases,
@@ -609,8 +620,8 @@ test("a 21-day timeline and two drug-class guides fit on the same printed page",
       phase, label, text: "Follow the approved guidance for this phase and contact the treating team as directed.", referenceIds: ["drug:1"],
     }))),
     sections: classes.map(title => ({ id: title, title, panels: [...phases.map(phase => ({
-      heading: `${phase.label}\nD${phase.startDay}–D${phase.endDay}`, guidance,
-    })), { heading: "Late / cumulative across cycles", guidance }] })),
+      heading: `${phase.label}\nD${phase.startDay}–D${phase.endDay}`, guidance: sourceGuidance,
+    })), { heading: "Late / cumulative across cycles", guidance: sourceGuidance }] })),
   });
   const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });

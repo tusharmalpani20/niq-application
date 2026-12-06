@@ -440,6 +440,17 @@ function preCycleCardHeading(panels: readonly { heading: string }[]) {
     : "Pre-cycle · Before dosing";
 }
 
+function cycleGuidanceText(guidance: string, cumulative = false) {
+  const watchLabel = /^\s*toxicities[ \t]*\/[ \t]*watch(?:[ \t]*(?::|\r?\n|$)|[ \t]+(?=cumulative\b))\s*/iu.exec(guidance);
+  const label = watchLabel ?? /^\s*toxicities[ \t]*(?::|\r?\n|$)\s*/iu.exec(guidance);
+  if (!label) return guidance;
+  const wording = guidance.slice(label[0].length);
+  // The cumulative row already carries the across-cycle context of this source label.
+  return cumulative && watchLabel
+    ? wording.replace(/^cumulative\s+(\p{L})/iu, (_, first: string) => first.toUpperCase())
+    : wording;
+}
+
 function anticipateCycleContent(report: GeneratedReport) {
   const cycle = report.reportSections?.cycle;
   if (!cycle) return undefined;
@@ -451,7 +462,7 @@ function anticipateCycleContent(report: GeneratedReport) {
   const overview = cycle.overview.replace(checkpointTimingSentence, "").trim();
   const sections = cycle.sections.map(section => ({
     ...section, panels: section.panels.flatMap(panel => {
-      const guidance = filterFood(panel.guidance).trim();
+      const guidance = cycleGuidanceText(filterFood(panel.guidance), isCumulative(panel.heading)).trim();
       return guidance ? [{ ...panel, guidance }] : [];
     }),
   }));
