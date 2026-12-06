@@ -20,6 +20,18 @@ const mealIdeas = {
 
 const genericSuggestion = /^(?:you (?:could|can) include |add .+ as a .+ option if you tolerate it\.$)/i;
 
+export function renalFoodLabels(guide: ApprovedFoodGuide) {
+  const tips = guide.discussionExamples?.length ? guide.discussionExamples : guide.eatMore;
+  const normalize = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  const labels = guide.plateGroups.flatMap(group => group.foods).map(text => ({ text, match: normalize(text) }));
+  // Older guides saved sentences around the same selected food names.
+  return tips.map(tip => {
+    const wording = normalize(tip.text);
+    const matches = labels.filter(label => wording.includes(label.match));
+    return matches.length === 1 ? { ...tip, text: matches[0]!.text } : tip;
+  });
+}
+
 export function practicalFoodTips(guide: ApprovedFoodGuide, metrics: GeneratedReport["metrics"]) {
   const careTeamFoodReview = guide.careNotes?.some(({ sourceId }) =>
     sourceId === "assessment_kidney_condition" || sourceId === "assessment_swallowing");

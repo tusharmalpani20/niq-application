@@ -1167,28 +1167,37 @@ test("the standard food card uses practical suggestions based on recorded appeti
   expect(withoutSymptoms).not.toContain("when your appetite is low");
   expect(withoutSymptoms).not.toContain("on days you feel sick");
 
-  for (const id of ["assessment_kidney_condition", "assessment_swallowing"]) {
+  for (const [id, expected] of [
+    ["assessment_kidney_condition", "<li>Boiled lentils, unsalted</li>"],
+    ["assessment_swallowing", guide.eatMore[0]!.text],
+  ] as const) {
     const clinicalGuide = {
       ...guide, careNotes: [{ text: "Confirm food choices with your care team.", sourceId: id }],
       sources: [...guide.sources, { id, title: "Fixture care team guidance" }],
     };
     const clinicalHtml = await makeHtml(clinicalGuide);
-    expect(clinicalHtml).toContain(guide.eatMore[0]!.text);
+    expect(clinicalHtml).toContain(expected);
     expect(clinicalHtml).toContain("Confirm food choices with your care team.");
   }
 }, 30_000);
 
-test("Act includes the approved illustration and labels kidney food examples as discussion items", async () => {
+test("Act lists the selected kidney foods under Eat more of and keeps the kidney note", async () => {
   const source = { id: "kidney_food", title: "Fixture renal food examples", url: "https://example.com/renal-food" };
   const assessmentSource = { id: "assessment_kidney_condition", title: "Recorded kidney condition" };
   const limitSource = { id: "kidney_limit", title: "Fixture kidney food guidance", url: "https://example.com/renal-guidance" };
   const kidneyNote = "Ask your care team to confirm food choices and protein portions for the recorded kidney condition.";
   const foodGuide = {
     allergyStatus: "unknown" as const,
-    plateGroups: [{ id: "protein" as const, label: "Protein foods", foods: ["Stewed chicken breast"] }],
+    plateGroups: [
+      { id: "protein" as const, label: "Protein foods", foods: ["Stewed chicken breast"] },
+      { id: "starch" as const, label: "Grains and starches", foods: ["Cooked white rice, unsalted"] },
+    ],
     proteinLadder: [{ foodId: "chicken", label: "Stewed chicken breast", servingGrams: 95, proteinGrams: 27.5, sourceId: source.id }],
     eatMore: [],
-    discussionExamples: [{ text: "Ask your dietitian whether cooked white rice, unsalted, might suit you.", sourceId: "discussion_rice" }],
+    discussionExamples: [
+      { text: "Would stewed chicken breast fit my protein plan?", sourceId: source.id },
+      { text: "Ask your dietitian whether cooked white rice, unsalted, might suit you.", sourceId: "discussion_rice" },
+    ],
     limit: [{ text: "Ask about fresh, lower-sodium alternatives to processed meats.", sourceId: limitSource.id }],
     careNotes: [{ text: kidneyNote, sourceId: assessmentSource.id }],
     sources: [source, assessmentSource, limitSource,
@@ -1201,10 +1210,10 @@ test("Act includes the approved illustration and labels kidney food examples as 
   } }).success).toBe(false);
   const html = await renderGeneratedReportHtml({ ...report, reportEditorial: editorial }, brand);
   const act = html.slice(html.indexOf('data-report-title="C. Act"'), html.indexOf('data-report-title="Your plan in plain words"'));
-  for (const text of [kidneyNote, "Food allergy information is missing.", "Food suggestions to discuss",
-    "Ask your dietitian whether cooked white rice, unsalted, might suit you.", "Limit or avoid",
+  for (const text of [kidneyNote, "Food allergy information is missing.", "Eat more of",
+    "<li>Stewed chicken breast</li>", "<li>Cooked white rice, unsalted</li>", "Limit or avoid",
     "Your plate at main meals", "Protein ladder", "Reference values for comparison."]) expect(act).toContain(text);
-  expect(act).not.toContain("Eat more of");
+  for (const text of ["Food suggestions to discuss", "Would stewed chicken breast", "Ask your dietitian whether"]) expect(act).not.toContain(text);
   expect(html.slice(html.indexOf('data-report-title="E. Evidence"'))).toContain("https://example.com/renal-rice");
 }, 30_000);
 

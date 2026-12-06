@@ -1,6 +1,6 @@
 import type { ApprovedFoodGuide, GeneratedReport } from "@niq/application-contracts";
 import { ReportIcon } from "./approved-report-art";
-import { practicalFoodTips } from "./approved-report-food-tips";
+import { practicalFoodTips, renalFoodLabels } from "./approved-report-food-tips";
 
 const plateLabels = {
   protein: "Protein",
@@ -24,9 +24,10 @@ export function ApprovedReportFoodGuide({ guide, metrics }: { guide: ApprovedFoo
   const showYogurt = ladder.some(row => row.foodId === "plain_yogurt")
     && guide.sources.some(source => source.id === "food_safety_fda_raw_milk");
   const discussionExamples = guide.discussionExamples ?? [];
+  const kidneyGuide = discussionExamples.length > 0 || careNotes.some(note => note.sourceId === "assessment_kidney_condition");
+  const foodOptions = kidneyGuide ? renalFoodLabels(guide) : practicalFoodTips(guide, metrics);
   const lists = [
-    { title: discussionExamples.length ? "Food suggestions to discuss" : "Eat more of",
-      options: showFoods ? (discussionExamples.length ? discussionExamples : practicalFoodTips(guide, metrics)) : [], icon: "foodAllowed", tone: "food" },
+    { title: "Eat more of", options: showFoods ? foodOptions : [], icon: "foodAllowed", tone: "food" },
     { title: "Limit or avoid", options: showFoods ? guide.limit : guide.limit.filter(item => item.sourceId === "assessment_food_restrictions"), icon: "foodLimited", tone: "caution" },
   ] as const;
   const hasExamples = guide.plateGroups.length > 0 || ladder.length > 0 || lists.some(list => list.options.length > 0);
