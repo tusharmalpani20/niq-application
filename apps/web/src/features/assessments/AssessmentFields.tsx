@@ -106,6 +106,10 @@ export function AssessmentFields({ section, answers, manifest, onChange, errors,
         .map(option => ({ ...option, label: assessmentOptionLabel(field, option.id),
           ...(field.id === "drug_classes" && option.id === "anthracyclines" ? { searchAliases: ["Arthracyclines", "Anthracyllicines"] } : {}),
         }));
+      if (field.id === "drug_classes") {
+        // Saved rule versions can include Other among the named classes.
+        options.sort((a, b) => Number(a.id === OTHER_DRUG_CLASS_ID) - Number(b.id === OTHER_DRUG_CLASS_ID));
+      }
       if (explicitNoneFields.has(field.id)) options.push({ id: "__none__", label: "None" });
       return <fieldset id={id} key={field.id} tabIndex={-1} disabled={readOnly} aria-describedby={error ? errorId : undefined} aria-invalid={Boolean(error)} className="col-[1/-1] min-w-0 space-y-3">
         <legend className="mb-2 w-full text-base font-medium"><span className="flex min-h-8 items-center justify-between gap-2"><span>{label}{required}</span>{reset}</span></legend>

@@ -80,7 +80,7 @@ test("searchable menu preserves approved and custom choices through mouse, keybo
   }
 });
 
-test("the treatment picker finds Anthracyclines by either spelling only for chemotherapy", async () => {
+test("the treatment picker keeps Other last and finds Anthracyclines by either spelling only for chemotherapy", async () => {
   const chemo = "current_cancer_treatment_chemotherapy";
   const hormonal = "current_cancer_treatment_hormonal";
   const chemoClasses = [
@@ -90,7 +90,9 @@ test("the treatment picker finds Anthracyclines by either spelling only for chem
     { id: "topoisomerase_inhibitors", label: "Topoisomerase inhibitors" },
   ];
   const source: AssessmentFormManifest = { version: "niq-final-overlay-v4", sections: [{ id: "treatment", title: "Treatment", fields: [
-    { id: "drug_classes", label: "Drug classes", kind: "multi_select", required: false, owner: "application", source: "test", options: [...chemoClasses, { id: "aromatase_inhibitors", label: "Aromatase inhibitors" }] },
+    { id: "drug_classes", label: "Drug classes", kind: "multi_select", required: false, owner: "application", source: "test", options: [
+      ...chemoClasses.slice(0, 3), { id: "other", label: "Other" }, ...chemoClasses.slice(3), { id: "aromatase_inhibitors", label: "Aromatase inhibitors" },
+    ] },
   ] }], drugClassSuggestions: [
     ...chemoClasses.map(({ id }) => ({ treatmentTypeId: chemo, classId: id, cancerTypeId: "cancer_2" })),
     { treatmentTypeId: hormonal, classId: "aromatase_inhibitors", cancerTypeId: "cancer_13" },
@@ -116,6 +118,10 @@ test("the treatment picker finds Anthracyclines by either spelling only for chem
   try {
     const input = await render(chemo);
     expect(choices().map(choice => choice.textContent)).toEqual([...chemoClasses.map(item => item.label), "Other"]);
+    await search(input, "o");
+    expect(choices().map(choice => choice.textContent)).toEqual([
+      "Antimetabolites", "Vinca alkaloids", "Topoisomerase inhibitors", "Other",
+    ]);
     for (const spelling of ["Anthracyclines", "Arthracyclines"]) {
       await search(input, spelling);
       expect(choices().map(choice => choice.textContent)).toEqual(["Anthracyclines"]);
