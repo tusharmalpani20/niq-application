@@ -766,7 +766,7 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
     expect(enteralTrigger.y + enteralTrigger.height / 2).toBeCloseTo(enteralBody.y + (enteralBody.height + 4 * 4 / 3) / 2, 0);
     expect(await monitor.getByText("Parenteral nutrition").count()).toBe(0);
     expect(await monitor.getByText("Unconfirmed narrative scheduling.").count()).toBe(0);
-    expect(await monitor.getByRole("columnheader").allTextContents()).toEqual(["Parameter", "Baseline", "Follow-up", "Trigger to act"]);
+    expect(await monitor.getByRole("columnheader").allTextContents()).toEqual(["Parameter", "Baseline", "Follow-up / frequency", "Trigger to act"]);
     const rows = monitor.locator(".ar-monitor-table tbody tr");
     expect(await rows.nth(0).locator("th,td").allTextContents()).toEqual(["Body weight", "56 kg", "Each treatment cycle", "Saved weight trigger."]);
     expect(await rows.nth(1).locator("th,td").allTextContents()).toEqual(["Dietary intake", "Reduced Intake / less than usual", "", intakeTrigger]);
@@ -844,12 +844,12 @@ test("before treatment Monitor shows the selected supplement plan and recorded b
   expect(withoutBaseline).not.toContain("Measurement schedule");
 });
 
-test("Monitor keeps matched checks, escalation lines and citations across printed pages", async () => {
+test("Monitor uses one measurement schedule with matched checks, escalation lines and citations", async () => {
   const treatmentChecks = Array.from({ length: 24 }, (_, index) => ({
     id: `monitor-${index}`,
     treatmentLabel: "Checkpoint inhibitors",
     effect: `Recorded guidance ${index + 1}`,
-    checks: ["Monitor weight, appetite and bowel habit.", "Weekly weight and intake review."],
+    checks: ["Monitor weight, appetite and bowel habit.", "Weekly weight and intake review.", "ONCOLOGIST: check thyroid, adrenal and glucose"],
     escalations: ["Any new diarrhoea (report the same day).", "Contact the treating team if the symptoms persist."],
     referenceIds: ["drug:1"],
   }));
@@ -864,18 +864,45 @@ test("Monitor keeps matched checks, escalation lines and citations across printe
   try {
     const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
     await page.setContent(html);
+    const tables = page.getByRole("table", { name: "Measurement schedule" });
+    const columns = ["Parameter", "Baseline", "Follow-up / frequency", "Trigger to act"];
+    expect(await tables.count()).toBe(1);
+    expect(await tables.getByRole("columnheader").allTextContents()).toEqual(columns);
+    expect(await page.getByRole("heading", { name: "Treatment monitoring and escalation" }).count()).toBe(0);
     await page.emulateMedia({ media: "print" });
     await page.evaluate(waitForApprovedReportMedia, undefined);
     await page.evaluate(paginateApprovedReport, undefined);
-    const tables = page.getByRole("table", { name: "Treatment monitoring and escalation" });
     expect(await tables.count()).toBeGreaterThan(1);
-    expect(await tables.last().getByRole("columnheader").allTextContents()).toEqual(["Treatment / effect", "Monitoring checks", "Escalate when"]);
+    for (const table of await tables.all()) {
+      expect(await table.getByRole("columnheader").allTextContents()).toEqual(columns);
+    }
     const rows = tables.locator("tbody tr");
-    expect(await rows.count()).toBe(treatmentChecks.length);
-    expect(await rows.first().locator("td").nth(0).locator("li").allTextContents()).toEqual(treatmentChecks[0]!.checks);
-    expect(await rows.first().locator("td").nth(1).locator("li").allTextContents()).toEqual(treatmentChecks[0]!.escalations);
+    expect(await rows.count()).toBe(monitoring.measurements.length + treatmentChecks.length);
+    expect(await rows.first().getByRole("rowheader").textContent()).toContain("Magnesium");
+    const firstTreatment = rows.nth(monitoring.measurements.length);
+    const parameter = firstTreatment.getByRole("rowheader");
+    expect(await parameter.textContent()).toContain("Recorded guidance 1");
+    expect(await parameter.locator("li").count()).toBe(0);
+    expect(await firstTreatment.locator("td").nth(0).textContent()).toBe("");
+    const followUp = firstTreatment.locator("td").nth(1);
+    expect(await followUp.locator("li").allTextContents()).toEqual(treatmentChecks[0]!.checks);
+    expect(await followUp.locator("strong").textContent()).toBe("ONCOLOGIST:");
+    expect(await followUp.locator("strong").evaluate(element => getComputedStyle(element).display)).toBe("inline");
+    expect(await firstTreatment.locator("td").nth(2).locator("li").allTextContents()).toEqual(treatmentChecks[0]!.escalations);
     expect(await rows.last().getByRole("rowheader").textContent()).toContain("Recorded guidance 24");
     expect(await rows.last().locator('a[href="#ar-ref-1"]').count()).toBe(1);
+
+    await page.setContent(await renderGeneratedReportHtml({
+      ...report,
+      reportSections: {
+        ...report.reportSections!,
+        monitoring: { ...monitoring, measurements: [], treatmentChecks: [{
+          ...treatmentChecks[0]!, checks: [],
+        }] },
+      },
+    }, brand));
+    expect(await tables.getByRole("columnheader").allTextContents()).toEqual(columns);
+    expect(await tables.locator("tbody td").allTextContents()).toEqual(["", "", treatmentChecks[0]!.escalations.join("")]);
   } finally {
     await browser.close();
   }

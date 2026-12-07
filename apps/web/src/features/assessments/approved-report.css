@@ -333,6 +333,9 @@
 .niq-approved-report .ar-monitor-table col:first-child:has(+ .ar-monitor-trigger-column) { width: 30%; }
 .niq-approved-report .ar-monitor-baseline { width: 16%; }
 .niq-approved-report .ar-monitor-followup { width: 25%; }
+.niq-approved-report .ar-monitor-with-treatment col:first-child:not(:last-child) { width: 23%; }
+.niq-approved-report .ar-monitor-with-treatment .ar-monitor-baseline { width: 11%; }
+.niq-approved-report .ar-monitor-with-treatment .ar-monitor-followup { width: 32%; }
 .niq-approved-report .ar-monitor-table th { background: transparent; text-transform: none; letter-spacing: normal; }
 .niq-approved-report .ar-monitor-table th[scope="row"] { padding: var(--ar-row-pad) 5pt; vertical-align: top; border-bottom: .5pt solid var(--rule); color: var(--navy); font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
 .niq-approved-report .ar-monitor-ladder-heading .ar-cite { margin-inline-start: 2pt; font-size: .75em; vertical-align: super; }
@@ -341,6 +344,8 @@
 .niq-approved-report .ar-monitor-table .ar-monitor-cycle-link { color: var(--teal); text-decoration: underline; text-underline-offset: 1pt; }
 .niq-approved-report .ar-monitor-instructions { list-style: disc; padding-inline-start: 9pt; margin: 0; white-space: pre-line; }
 .niq-approved-report .ar-monitor-instructions li + li { margin-top: 2pt; }
+.niq-approved-report .ar-monitor-instructions strong { display: inline; }
+.niq-approved-report .ar-monitor-treatment-label { display: block; color: var(--slate); font-weight: 500; }
 .niq-approved-report .ar-followup-review { padding: 8pt 12pt; background: var(--tealXL); border-left: 3.5pt solid var(--teal); }
 .niq-approved-report .ar-followup-review h3 { margin: 0 0 5pt; }
 .niq-approved-report .ar-followup-review ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3pt 14pt; list-style: none; padding: 0; margin: 0; }
@@ -349,6 +354,9 @@
 .niq-approved-report .ar-followup-signoff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18pt; margin-top: 15pt; }
 .niq-approved-report .ar-followup-signoff p { border-top: .65pt solid var(--slate); padding-top: 3pt; font-size: 7.1pt; }
 .niq-approved-report .ar-followup-signoff p:last-child { font-weight: 600; color: var(--teal); }
+.niq-approved-report .ar-monitor-signoff { margin-top: 9pt; }
+.niq-approved-report .ar-monitor-signoff .ar-followup-review { padding-block: 7pt; }
+.niq-approved-report .ar-monitor-signoff .ar-followup-signoff { margin-top: 9pt; }
 .niq-approved-report .ar-continued-title { border-bottom: .6pt solid var(--rule); color: var(--teal); font-weight: 600; padding-bottom: 6pt; margin-bottom: 8pt; }
 .niq-approved-report .ar-vital-unavailable { margin-top: 14pt; color: var(--slate); }
 .niq-approved-report .ar-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { reportFaceScanAdditionalMetricGroups, type ApprovedReportSections, type GeneratedReport } from "@niq/application-contracts";
 import { Activity, BicepsFlexed, ChartNoAxesCombined, HeartPulse, ScanFace, Shield, type LucideIcon } from "lucide-react";
 import { ApprovedReportFoodGuide } from "./ApprovedReportFoodGuide";
-import { ApprovedReportTreatmentChecks } from "./ApprovedReportTreatmentChecks";
+import { ApprovedReportTreatmentCheckRows } from "./ApprovedReportTreatmentChecks";
 import { ReportIcon, sectionArt, type ApprovedIllustration } from "./approved-report-art";
 import { CachexiaContinuum, PhaseTimeline, ScoreGauge, WeightTrajectory, type CycleChartRow } from "./approved-report-charts";
 import { approvedReportBibliography, supplementCitationId, type ReportBibliography } from "./approved-report-references";
@@ -991,13 +991,16 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
     schedule = treatmentChecks ? [] : sentenceList(report.narrative.monitoringSummary)
       .map((parameter, index) => ({ id: `saved-${index}`, parameter }));
   }
-  const hasBaseline = schedule.some(({ baseline }) => baseline?.trim());
-  const hasFollowUp = schedule.some(({ followUp }) => followUp?.trim());
-  const hasTrigger = schedule.some(({ trigger }) => trigger?.trim());
+  const treatmentSchedule = beforeTreatment ? [] : (treatmentChecks ?? [])
+    .filter(({ checks, escalations }) => checks.length || escalations.length);
+  const hasTreatmentSchedule = treatmentSchedule.length > 0;
+  const hasBaseline = hasTreatmentSchedule || schedule.some(({ baseline }) => baseline?.trim());
+  const hasFollowUp = hasTreatmentSchedule || schedule.some(({ followUp }) => followUp?.trim());
+  const hasTrigger = hasTreatmentSchedule || schedule.some(({ trigger }) => trigger?.trim());
   const firstLabRow = schedule.findIndex(({ id }) => labMeasurementIds.has(id));
   const cycleReferences = new Set(report.reportSections?.cycle?.referenceIds);
   return <>
-    <SectionBanner section="monitor" title={title} subtitle="Follow-up observations and care-team actions"/>
+    <SectionBanner section="monitor" title={title} subtitle="Follow-up observations and care-team actions" compact={hasTreatmentSchedule}/>
     <h2 className="ar-h1">Monitoring &amp; escalation pathway</h2>
     {orderedSteps.length > 0 && <section className="ar-flow-block">
       <h3 className="ar-h2 ar-monitor-ladder-heading">{beforeTreatment ? "Supplement plan" : "Nutrition support escalation ladder"}
@@ -1016,9 +1019,9 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
         })}
       </ol>
     </section>}
-    {schedule.length > 0 && <section className="ar-flow-block">
+    {(schedule.length > 0 || hasTreatmentSchedule) && <section className="ar-flow-block">
       <h3 className="ar-h2">Measurement schedule</h3>
-      <table className="ar-table ar-monitor-table">
+      <table className={`ar-table ar-monitor-table${hasTreatmentSchedule ? " ar-monitor-with-treatment" : ""}`} aria-label="Measurement schedule">
         <colgroup>
           <col/>
           {hasBaseline && <col className="ar-monitor-baseline"/>}
@@ -1028,7 +1031,7 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
         <thead><tr>
           <th scope="col">Parameter</th>
           {hasBaseline && <th scope="col">Baseline</th>}
-          {hasFollowUp && <th scope="col">Follow-up</th>}
+          {hasFollowUp && <th scope="col">Follow-up / frequency</th>}
           {hasTrigger && <th scope="col">Trigger to act</th>}
         </tr></thead>
         <tbody>
@@ -1047,11 +1050,12 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
               {hasTrigger && <td>{trigger && <MonitorTrigger text={trigger}/>}</td>}
             </tr>;
           })}
+          <ApprovedReportTreatmentCheckRows entries={treatmentSchedule}
+            citations={ids => <Citations ids={ids} refs={refs}/>}/>
         </tbody>
       </table>
     </section>}
-    {!beforeTreatment && treatmentChecks && <ApprovedReportTreatmentChecks entries={treatmentChecks} citations={ids => <Citations ids={ids} refs={refs}/>}/>}
-    <div className="ar-flow-block">
+    <div className={`ar-flow-block${hasTreatmentSchedule ? " ar-monitor-signoff" : ""}`}>
       {checklist.length > 0 && <section className="ar-followup-review">
         <h3 className="ar-h2">Clinician verification before release</h3>
         <ul>{orderedChecks.map(({ id, label }) => <li key={id}><span aria-hidden="true"/>{label}</li>)}</ul>
