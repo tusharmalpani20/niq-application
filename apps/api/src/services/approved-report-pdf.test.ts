@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFaceScanAdditionalMetricGroups, type ApprovedFoodGuide, type GeneratedReport } from "@niq/application-contracts";
+import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFaceScanAdditionalMetricGroups, type ApprovedFoodGuide, type ApprovedReportSections, type GeneratedReport } from "@niq/application-contracts";
 import { chromium } from "playwright-core";
 import sharp from "sharp";
 import { paginateApprovedReport, waitForApprovedReportMedia } from "../../../web/src/features/assessments/approved-report-pagination";
@@ -792,6 +792,85 @@ test("Monitor prints the approved pathway, four-column schedule and clinician si
     expect(await monitor.locator(".ar-followup-review li").count()).toBe(0);
   } finally { await browser.close(); }
 }, 30_000);
+
+test("before treatment Monitor shows the selected supplement plan and recorded baselines", async () => {
+  const reportBeforeTreatment = {
+    ...report,
+    narrative: { ...report.narrative, monitoringSummary: "Unmatched treatment instructions." },
+  };
+  const renderMonitor = async (measurements: NonNullable<ApprovedReportSections["monitoring"]>["measurements"]) => (await renderGeneratedReportHtml({
+    ...reportBeforeTreatment,
+    reportSections: approvedReportSectionsSchema.parse({
+      ...report.reportSections!,
+      monitoring: {
+        ...monitoring,
+        beforeTreatment: true,
+        measurements,
+        treatmentChecks: [{ id: "drug-1", treatmentLabel: "Taxanes", checks: ["Taxane-specific check."], escalations: [] }],
+      },
+    }),
+  }, brand)).split('data-report-title="D. Monitor"')[1]!.split('data-report-title=')[0]!;
+  const withBaseline = await renderMonitor([
+    { id: "weight", parameter: "Body weight", baseline: "56 kg", followUp: "Follow up each cycle.", referenceIds: [] },
+    ...monitoring.measurements.slice(0, 1),
+  ]);
+  expect(withBaseline).toContain(">Supplement plan<");
+  expect(withBaseline).toContain("Oral supplements in plan");
+  expect(withBaseline).toContain("56 kg");
+  expect(withBaseline).not.toMatch(/Counselling|Enteral nutrition|Taxane-specific check|each cycle|Pre-cycle|Saved intake threshold/);
+  const withoutBaseline = await renderMonitor([]);
+  expect(withoutBaseline).not.toContain("Unmatched treatment instructions.");
+  expect(withoutBaseline).not.toContain("Measurement schedule");
+});
+
+test("Monitor keeps matched checks, escalation lines and citations across printed pages", async () => {
+  const treatmentChecks = Array.from({ length: 24 }, (_, index) => ({
+    id: `monitor-${index}`,
+    treatmentLabel: "Checkpoint inhibitors",
+    effect: `Recorded guidance ${index + 1}`,
+    checks: ["Monitor weight, appetite and bowel habit.", "Weekly weight and intake review."],
+    escalations: ["Any new diarrhoea (report the same day).", "Contact the treating team if the symptoms persist."],
+    referenceIds: ["drug:1"],
+  }));
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    reportSections: approvedReportSectionsSchema.parse({
+      ...report.reportSections!, monitoring: { ...monitoring, treatmentChecks },
+    }),
+  }, brand);
+  const browser = await chromium.launch({ executablePath: process.env.REPORT_CHROMIUM_PATH || "/usr/bin/chromium", headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 794, height: 1123 } });
+    await page.setContent(html);
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(waitForApprovedReportMedia, undefined);
+    await page.evaluate(paginateApprovedReport, undefined);
+    const tables = page.getByRole("table", { name: "Treatment monitoring and escalation" });
+    expect(await tables.count()).toBeGreaterThan(1);
+    expect(await tables.last().getByRole("columnheader").allTextContents()).toEqual(["Treatment / effect", "Monitoring checks", "Escalate when"]);
+    const rows = tables.locator("tbody tr");
+    expect(await rows.count()).toBe(treatmentChecks.length);
+    expect(await rows.first().locator("td").nth(0).locator("li").allTextContents()).toEqual(treatmentChecks[0]!.checks);
+    expect(await rows.first().locator("td").nth(1).locator("li").allTextContents()).toEqual(treatmentChecks[0]!.escalations);
+    expect(await rows.last().getByRole("rowheader").textContent()).toContain("Recorded guidance 24");
+    expect(await rows.last().locator('a[href="#ar-ref-1"]').count()).toBe(1);
+  } finally {
+    await browser.close();
+  }
+}, 20_000);
+
+test("an empty treatment match suppresses narrative follow-up instructions", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    narrative: { ...report.narrative, monitoringSummary: "Unmatched treatment instructions." },
+    reportSections: {
+      ...report.reportSections!, monitoring: { steps: [], measurements: [], treatmentChecks: [], checklist: [] },
+    },
+  }, brand);
+  const monitor = html.split('data-report-title="D. Monitor"')[1]!.split('data-report-title=')[0]!;
+  expect(monitor).not.toMatch(/Unmatched treatment instructions|Measurement schedule|Treatment monitoring and escalation/);
+});
 
 test("the clinician table uses verified exact highlights and preserves escalation instructions", async () => {
   const { reportSections } = report;

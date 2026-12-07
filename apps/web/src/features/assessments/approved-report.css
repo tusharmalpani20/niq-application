@@ -339,6 +339,8 @@
 .niq-approved-report .ar-monitor-table .ar-cite { display: block; font-size: 5.9pt; line-height: 8pt; font-weight: 500; }
 .niq-approved-report .ar-monitor-table .ar-monitor-lab-start > * { border-top: .9pt solid #9badb2; }
 .niq-approved-report .ar-monitor-table .ar-monitor-cycle-link { color: var(--teal); text-decoration: underline; text-underline-offset: 1pt; }
+.niq-approved-report .ar-monitor-instructions { list-style: disc; padding-inline-start: 9pt; margin: 0; white-space: pre-line; }
+.niq-approved-report .ar-monitor-instructions li + li { margin-top: 2pt; }
 .niq-approved-report .ar-followup-review { padding: 8pt 12pt; background: var(--tealXL); border-left: 3.5pt solid var(--teal); }
 .niq-approved-report .ar-followup-review h3 { margin: 0 0 5pt; }
 .niq-approved-report .ar-followup-review ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3pt 14pt; list-style: none; padding: 0; margin: 0; }

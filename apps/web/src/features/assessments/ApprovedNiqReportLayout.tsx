@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { reportFaceScanAdditionalMetricGroups, type ApprovedReportSections, type GeneratedReport } from "@niq/application-contracts";
 import { Activity, BicepsFlexed, ChartNoAxesCombined, HeartPulse, ScanFace, Shield, type LucideIcon } from "lucide-react";
 import { ApprovedReportFoodGuide } from "./ApprovedReportFoodGuide";
+import { ApprovedReportTreatmentChecks } from "./ApprovedReportTreatmentChecks";
 import { ReportIcon, sectionArt, type ApprovedIllustration } from "./approved-report-art";
 import { CachexiaContinuum, PhaseTimeline, ScoreGauge, WeightTrajectory, type CycleChartRow } from "./approved-report-charts";
 import { approvedReportBibliography, supplementCitationId, type ReportBibliography } from "./approved-report-references";
@@ -969,17 +970,27 @@ const preCycleMagnesiumGuidance = "Pre-cycle magnesium (platinum guidance).";
 function Monitor({ report, refs, title, hasPreCycleGuide }: {
   report: GeneratedReport; refs: ReportBibliography; title: string; hasPreCycleGuide: boolean;
 }) {
-  const { steps = [], measurements = [], checklist = [] } = report.reportSections?.monitoring ?? {};
-  const orderedSteps = [...steps].sort((left, right) => supportSteps[left.key].number - supportSteps[right.key].number);
+  const { beforeTreatment, steps = [], measurements = [], treatmentChecks, checklist = [] } = report.reportSections?.monitoring ?? {};
+  const displayedSteps = beforeTreatment
+    ? steps.filter(step => step.key === "oral" && step.included)
+      .map(step => ({ ...step, guidance: "See Supplements for the selected plan.", trigger: undefined }))
+    : steps;
+  const orderedSteps = [...displayedSteps].sort((left, right) => supportSteps[left.key].number - supportSteps[right.key].number);
   const checkPosition = (id: string) => clinicianCheckOrder.get(id) ?? clinicianCheckOrder.size;
   const orderedChecks = [...checklist].sort((left, right) => checkPosition(left.id) - checkPosition(right.id));
   // Move the instruction for previously issued reports while preserving any actual baseline values.
-  const schedule: NonNullable<ApprovedReportSections["monitoring"]>["measurements"] = measurements.length
-    ? measurements.map(row => row.id === "electrolytes" && row.baseline === preCycleMagnesiumGuidance
+  let schedule: NonNullable<ApprovedReportSections["monitoring"]>["measurements"];
+  if (beforeTreatment) {
+    schedule = measurements.flatMap(({ id, parameter, baseline }) =>
+      (id === "weight" || id === "intake") && baseline ? [{ id, parameter, baseline }] : []);
+  } else if (measurements.length) {
+    schedule = measurements.map(row => row.id === "electrolytes" && row.baseline === preCycleMagnesiumGuidance
       ? { ...row, baseline: undefined, followUp: [row.baseline, row.followUp].filter(Boolean).join(" ") }
-      : row)
-    : sentenceList(report.narrative.monitoringSummary)
-    .map((parameter, index) => ({ id: `saved-${index}`, parameter }));
+      : row);
+  } else {
+    schedule = treatmentChecks ? [] : sentenceList(report.narrative.monitoringSummary)
+      .map((parameter, index) => ({ id: `saved-${index}`, parameter }));
+  }
   const hasBaseline = schedule.some(({ baseline }) => baseline?.trim());
   const hasFollowUp = schedule.some(({ followUp }) => followUp?.trim());
   const hasTrigger = schedule.some(({ trigger }) => trigger?.trim());
@@ -988,8 +999,9 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
   return <>
     <SectionBanner section="monitor" title={title} subtitle="Follow-up observations and care-team actions"/>
     <h2 className="ar-h1">Monitoring &amp; escalation pathway</h2>
-    {steps.length > 0 && <section className="ar-flow-block">
-      <h3 className="ar-h2 ar-monitor-ladder-heading">Nutrition support escalation ladder<Citations ids={steps.flatMap(step => step.referenceIds ?? [])} refs={refs}/></h3>
+    {orderedSteps.length > 0 && <section className="ar-flow-block">
+      <h3 className="ar-h2 ar-monitor-ladder-heading">{beforeTreatment ? "Supplement plan" : "Nutrition support escalation ladder"}
+        <Citations ids={orderedSteps.flatMap(step => step.referenceIds ?? [])} refs={refs}/></h3>
       <ol className="ar-monitor-pathway">
         {orderedSteps.map(({ key, guidance, trigger, included }) => {
           const { number, title, icon } = supportSteps[key];
@@ -1038,6 +1050,7 @@ function Monitor({ report, refs, title, hasPreCycleGuide }: {
         </tbody>
       </table>
     </section>}
+    {!beforeTreatment && treatmentChecks && <ApprovedReportTreatmentChecks entries={treatmentChecks} citations={ids => <Citations ids={ids} refs={refs}/>}/>}
     <div className="ar-flow-block">
       {checklist.length > 0 && <section className="ar-followup-review">
         <h3 className="ar-h2">Clinician verification before release</h3>
