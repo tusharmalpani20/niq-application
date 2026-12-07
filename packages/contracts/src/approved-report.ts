@@ -81,6 +81,7 @@ export const approvedReportSectionsSchema = z.object({
     })).max(100),
   }).optional(),
   monitoring: z.object({
+    beforeTreatment: z.literal(true).optional(),
     steps: z.array(z.object({
       key: z.enum(["counselling", "oral", "enteral", "parenteral"]),
       guidance: label.optional(),
@@ -96,6 +97,14 @@ export const approvedReportSectionsSchema = z.object({
       trigger: label.optional(),
       referenceIds: z.array(id).max(100).optional(),
     })).max(30),
+    treatmentChecks: z.array(z.object({
+      id,
+      treatmentLabel: label,
+      effect: label.optional(),
+      checks: z.array(text.min(1)),
+      escalations: z.array(text.min(1)),
+      referenceIds: z.array(id).max(100).optional(),
+    })).optional(),
     checklist: z.array(z.object({ id, label })).max(15),
   }).optional(),
   nutritionTargets: z.object({
