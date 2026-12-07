@@ -612,6 +612,21 @@ test("Anticipate retains applicable effects even when a saved cycle only supplie
   expect(cycleOnly).not.toContain('id="ar-cycle-pre-cycle"');
 });
 
+test("Anticipate stays hidden when chemotherapy guidance applies without a selected drug class", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    clinicalFacts: [{ label: "Current treatment", value: "Chemotherapy (Cytotoxic)" }],
+    reportSections: {
+      ...report.reportSections!, cycle: cycleMetadata,
+      drugClassRows: [{ ...longRows[0]!, classId: null, classLabel: "All cytotoxic classes" }],
+    },
+  }, brand);
+  expect(html.includes('data-report-title="B. Anticipate"')).toBe(false);
+  expect(html).toContain('data-report-title="Clinician ready reckoner"');
+  expect(html).toContain('data-report-title="B. Act"');
+  expect(html).toContain('data-report-title="C. Monitor"');
+});
+
 test("the report flags planned or current immunotherapy only when no guidance matches", async () => {
   const note = "No guidance matched. Confirm the drug class with the oncology team.";
   const clinicalFacts = [{ label: "Planned treatment", value: "Chemotherapy (Cytotoxic), Immunotherapy" }];
@@ -626,7 +641,13 @@ test("the report flags planned or current immunotherapy only when no guidance ma
   const noRows = await renderGeneratedReportHtml({ ...report, clinicalFacts: [{ label: "Current treatment", value: "Immunotherapy" }],
     reportSections: { ...reportSections, drugClassRows: [] },
   }, brand);
-  const anticipate = noRows.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
+  expect(noRows.includes('data-report-title="B. Anticipate"')).toBe(false);
+  expect(noRows).toContain('data-report-title="B. Act"');
+  const selectedClassWithoutGuidance = await renderGeneratedReportHtml({ ...report, clinicalFacts: [
+    { label: "Current treatment", value: "Immunotherapy" },
+    { label: "Drug class", value: "Immune checkpoint inhibitors" },
+  ], reportSections: { ...reportSections, drugClassRows: [] } }, brand);
+  const anticipate = selectedClassWithoutGuidance.split('data-report-title="B. Anticipate"')[1]!.split('data-report-title=')[0]!;
   expect(anticipate).toContain(note);
 });
 

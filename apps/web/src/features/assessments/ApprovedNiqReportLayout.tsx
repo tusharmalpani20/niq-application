@@ -1103,6 +1103,9 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
   const hasReckoner = Boolean(sections?.drugClassRows.length);
   const anticipateCycle = anticipateCycleContent(report);
   const immunotherapyNoticeInAnticipate = !hasReckoner && immunotherapyGuidanceMissing;
+  // Older reports may omit the drug-class fact even when they contain class-matched guidance.
+  const hasDrugClass = Boolean(clinicalFact(report, "Drug class")?.trim() || anticipateCycle ||
+    sections?.drugClassRows.some(row => row.classId !== null));
   const hasPreCycleGuide = anticipateCycle?.phaseCards.some(({ phase }) => phase.label === "Pre-cycle") ?? false;
   const coverage = report.assessmentAnswerCoverage;
   const completion = coverage && coverage.total > 0
@@ -1120,7 +1123,7 @@ export function ApprovedNiqReportLayout({ report, organizationName }: { report: 
     pages.push({ title, content: content(title) });
   };
   addSection("assess", title => <AssessmentSection title={title} report={report}/>);
-  if (anticipateCycle || hasReckoner || immunotherapyNoticeInAnticipate)
+  if (hasDrugClass && (anticipateCycle || hasReckoner || immunotherapyNoticeInAnticipate))
     addSection("anticipate", title => <AnticipateSection title={title} report={report} refs={refs} cycle={anticipateCycle}
       immunotherapyGuidanceMissing={immunotherapyNoticeInAnticipate}/>);
   if (hasReckoner) pages.push({ title: "Clinician ready reckoner", content: <ClinicianReckoner report={report} refs={refs} immunotherapyGuidanceMissing={immunotherapyGuidanceMissing}/> });
