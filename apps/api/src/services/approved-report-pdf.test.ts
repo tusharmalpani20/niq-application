@@ -960,18 +960,22 @@ test("reduced intake links to the Assess targets and preserves the other approve
     effect: "Reduced intake · weight loss", escalation,
     intervention: `• Energy about 25–30 kcal/kg/day and protein above 1 up to 1.5 g/kg/day, with a protein source at each meal (eggs, dal, paneer, curd, sprouts, milk).\n${actions}`,
   };
+  const targets = { ...reportSections!.nutritionTargets!, protein: { perKg: { min: 1.2, max: 1.5 }, perDay: { min: 72, max: 90 } } };
   const cases = [
-    { diet: "Vegetarian", nutritionTargets: reportSections!.nutritionTargets, examples: "dal, paneer, curd, sprouts, milk" },
-    { diet: "Eggetarian", nutritionTargets: undefined, examples: "eggs, dal, paneer, curd, sprouts, milk" },
+    { diet: "Vegetarian", nutritionTargets: targets, examples: "dal, paneer, curd, sprouts, milk", row },
+    { diet: "Eggetarian", nutritionTargets: undefined, examples: "eggs, dal, paneer, curd, sprouts, milk", row },
+    { diet: "Vegetarian", nutritionTargets: reportSections!.nutritionTargets, examples: "dal, paneer, curd, sprouts, milk", row },
+    { diet: "Vegetarian", nutritionTargets: targets, examples: "dal, paneer, curd, sprouts, milk",
+      row: { ...row, intervention: `• Maintain energy intake of approximately 25–30 kcal/kg/day and protein intake of 1–1.5 g/kg/day, with a protein source at each meal (eggs, dal, paneer, curd, sprouts, milk).\n${actions}` } },
   ];
-  for (const { diet, nutritionTargets, examples } of cases) {
+  for (const { diet, nutritionTargets, examples, row } of cases) {
     const html = await renderGeneratedReportHtml({ ...report,
       clinicalFacts: [{ label: "Diet Preference", value: diet }],
       reportSections: { ...reportSections!, nutritionTargets, drugClassRows: [row] },
       reportEditorial: { priorities: [], clinicianManagement: [{ rowId: row.id, lines: ["Stepwise: dietary counselling and an enriched diet."] }] },
     }, brand);
     const table = html.slice(html.indexOf('<table class="ar-table ar-clinician-table"'), html.indexOf('data-report-title="C. Act"'));
-    if (nutritionTargets) {
+    if (nutritionTargets?.protein) {
       expect(html).toContain('id="ar-assess-nutrition-targets"');
       expect(table).toContain('href="#ar-assess-nutrition-targets">Nutrition by risk targets in Assess</a>');
     } else {
@@ -984,6 +988,7 @@ test("reduced intake links to the Assess targets and preserves the other approve
     expect(table).toContain('href="#ar-ref-1"');
     expect(table).not.toContain("25–30");
     expect(table).not.toContain("above 1 up to 1.5");
+    expect(table).not.toContain("1–1.5 g/kg/day");
   }
 });
 

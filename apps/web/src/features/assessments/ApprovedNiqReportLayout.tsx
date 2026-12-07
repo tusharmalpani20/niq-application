@@ -607,10 +607,10 @@ function reckonerManagementText(effect: string, text: string) {
   }, []).join("\n");
 }
 
-function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasEnergyTarget: boolean, filterFood: (text: string) => string) {
+function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number], chosen: string[] | undefined, hasNutritionTargets: boolean, filterFood: (text: string) => string) {
   const intervention = filterFood(row.intervention);
   const targetLine = row.classId === null && /^Reduced intake\s*·\s*weight loss$/iu.test(row.effect)
-    ? /^([ \t]*•[ \t]*)?Energy about [^\r\n]+? kcal\/kg\/day and protein [^\r\n]+? g\/kg\/day, with (a protein source at each meal[^\r\n]*)$/imu.exec(intervention)
+    ? /^([ \t]*•[ \t]*)?(?:Energy about|Maintain energy intake of approximately) [^\r\n]+? kcal\/kg\/day and protein (?:intake of )?[^\r\n]+? g\/kg\/day, with (a protein source at each meal[^\r\n]*)$/imu.exec(intervention)
     : null;
   if (!targetLine) {
     if (!chosen) return reckonerManagementText(row.effect, intervention);
@@ -619,7 +619,7 @@ function reckonerManagement(row: ApprovedReportSections["drugClassRows"][number]
 
   // Keep this rule's full instructions and use Assess as the single source for numeric targets.
   const [originalLine, bullet = "", mealAdvice] = targetLine;
-  return <>{intervention.slice(0, targetLine.index)}{bullet}{hasEnergyTarget
+  return <>{intervention.slice(0, targetLine.index)}{bullet}{hasNutritionTargets
     ? <>See <a className="ar-cite" href={`#${assessNutritionTargetsAnchor}`}>Nutrition by risk targets in Assess</a>.</>
     : "Confirm energy and protein targets with the care team."}
     {" Include "}{mealAdvice}{intervention.slice(targetLine.index + originalLine.length)}</>;
@@ -629,7 +629,8 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
   report: GeneratedReport; refs: ReportBibliography; immunotherapyGuidanceMissing: boolean;
 }) {
   const rows = report.reportSections?.drugClassRows ?? [];
-  const hasEnergyTarget = Boolean(report.reportSections?.nutritionTargets?.energy);
+  const targets = report.reportSections?.nutritionTargets;
+  const hasNutritionTargets = Boolean(targets?.energy && targets.protein);
   const filterFood = reportFoodExamples(report);
   const needsTextureReview = report.reportEditorial?.foodGuide?.careNotes?.some(note => note.sourceId === "assessment_swallowing") ||
     /\b(?:dysphagia|difficulty swallowing|swallowing difficulty)\b/iu.test(clinicalFact(report, "Reported symptoms") ?? "");
@@ -676,7 +677,7 @@ function ClinicianReckoner({ report, refs, immunotherapyGuidanceMissing }: {
             <td><b className="ar-value">{row.effect}</b></td>
             <td><RiskDots count={row.riskDots}/></td>
             <td className="ar-table-lines">
-              {reckonerManagement(row, lines, hasEnergyTarget, filterFood)}
+              {reckonerManagement(row, lines, hasNutritionTargets, filterFood)}
               {/* The reference reckoner omits this block. The saved rules still carry the owner details.
               {row.actionOwner && <span className="ar-cell-detail ar-table-lines"><b>Action owner</b>{lines && owners.length ? ` · ${owners.join(" · ")}` : <><br/>{row.actionOwner}</>}</span>}
               */}
