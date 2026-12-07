@@ -310,7 +310,7 @@ function VitalIq({ report }: { report: GeneratedReport }) {
   return <>
     <h2 className="ar-h1">Vital IQ</h2>
     {faceMetrics.length ? <>
-      {recordedDate && <p className="ar-lead">Measurements recorded {reportDate(recordedDate)}.</p>}
+      {recordedDate && <p className="ar-lead">Measurements recorded {reportDate(recordedDate, report.assessment.facilityTimezone)}.</p>}
       {!!scores.length && <div className="ar-tiles ar-flow-block">{scores.map(({ metric, icon }) => <Tile key={metric.id}
         label={metric.label} value={metricText(metric)} icon={icon}/>)}</div>}
       {!!columns.length && <div className="ar-vital-details" data-ar-grid>

@@ -141,6 +141,20 @@ test.each([
   expect(html.match(/Assessed on ([^<]+)/g)).toEqual([`Assessed on ${expected}`]);
 });
 
+test.each([
+  ["Asia/Kolkata", "2026-12-07T18:33:27Z", "8 Dec 2026"],
+  ["America/Los_Angeles", "2026-12-08T02:00:00Z", "7 Dec 2026"],
+  [undefined, "2026-12-07T18:33:27Z", "7 Dec 2026"],
+] as const)("Vital IQ shows the capture date in the facility time zone %s at %s", async (facilityTimezone, measuredAt, expected) => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    assessment: { ...report.assessment, completedAt: "2026-12-10T12:00:00Z", facilityTimezone },
+    metrics: report.metrics.map(metric => metric.id === "wellness_score" ? { ...metric, measuredAt } : metric),
+  }, brand);
+  expect(html).toContain("Assessed on 10 Dec 2026");
+  expect(html.match(/Measurements recorded [^<]+/g)).toEqual([`Measurements recorded ${expected}.`]);
+});
+
 test("At a Glance prints the saved missing inputs beside assessment completion", async () => {
   const html = await renderGeneratedReportHtml({
     ...report,
