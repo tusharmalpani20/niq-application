@@ -414,6 +414,34 @@ test("Assess prints matched December GLIM results and the saved cachexia cutoff 
   expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
 }, 20_000);
 
+test("the weight projection chart starts at the assessment weight even with earlier dated measurements", async () => {
+  const candidate: GeneratedReport = {
+    ...report,
+    metrics: report.metrics.filter(metric => !["current_weight_kg", "previous_weight_kg", "weight_six_months_kg"].includes(metric.id)),
+    weightHistory: [{ date: "2026-10-20", kg: 70, assessmentId: "prior-assessment" }],
+    reportSections: { ...report.reportSections!, weightProjection: {
+      horizonDays: 14, baselineWeightKg: 60, projectedWeightKg: 58.8, lossPercent: 2,
+    } },
+  };
+  const chartLabel = '20 Oct: 70 kg, Assessment: 60 kg, +14 days: 58.8 kg';
+  expect(await renderGeneratedReportHtml(candidate, brand)).toContain(`aria-label="${chartLabel}"`);
+  const withBaseline = { ...candidate, weightHistory: [...candidate.weightHistory,
+    { date: "2026-11-27", kg: 60, assessmentId: candidate.assessment.id }] };
+  expect(await renderGeneratedReportHtml(withBaseline, brand)).toContain(`aria-label="${chartLabel}"`);
+});
+
+test("a zero-flag projection shows maintained weight for an older rounded result", async () => {
+  const html = await renderGeneratedReportHtml({
+    ...report,
+    weightDisplayUnit: "lb",
+    reportSections: { ...report.reportSections!, weightProjection: {
+      horizonDays: 14, baselineWeightKg: 65.432, projectedWeightKg: 65.4, lossPercent: 0,
+    } },
+  }, brand);
+  expect(html).toContain("Assessment: 144.3 lb, +14 days: 144.3 lb");
+  expect(html).toContain("Weight projected to stay stable over 14 days.");
+});
+
 test("Assess fits the interpretation on the same page as the chart, criteria and targets", async () => {
   const interpretation = "The NIQ assessment indicates moderate nutritional risk, with the patient currently classified as moderately nourished. The patient reports normal appetite alongside reduced daily activity, acid reflux and mouth ulcers. If these symptoms persist, they may make eating less comfortable and limit food intake. The recorded treatment context and recent weight loss make regular review of food intake, symptom changes and body weight particularly useful. Reassessment during treatment can help the clinical team identify changes and adjust the nutrition support plan as needed.";
   const target = { perDay: { min: 1650, max: 1925 }, perKg: { min: 30, max: 35 } };

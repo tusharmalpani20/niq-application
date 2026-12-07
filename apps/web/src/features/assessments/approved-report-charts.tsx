@@ -103,11 +103,12 @@ function assessedWeight(report: GeneratedReport, id: string) {
 export function WeightTrajectory({ report, historicalOnly = false }: { report: GeneratedReport; historicalOnly?: boolean }) {
   const series = cleanWeights(report).filter(item => item.date !== null).slice(-4);
   const dated = series.map(item => ({ weight: item.kg, label: reportDate(item.date).replace(/ \d{4}$/, "") }));
+  const projection = historicalOnly ? undefined : report.reportSections?.weightProjection;
   let actual = dated;
   if (!historicalOnly) {
     const earlier = assessedWeight(report, "weight_six_months_kg");
     const previous = assessedWeight(report, "previous_weight_kg");
-    const current = assessedWeight(report, "current_weight_kg");
+    const current = projection?.baselineWeightKg ?? assessedWeight(report, "current_weight_kg");
     if ((earlier !== null || previous !== null) && current !== null) {
       // A reported baseline belongs to this assessment. Longitudinal dated
       // measurements are shown separately in Monitor.
@@ -116,14 +117,21 @@ export function WeightTrajectory({ report, historicalOnly = false }: { report: G
         ...(previous === null ? [] : [{ weight: previous, label: "1 mo earlier" }]),
         { weight: current, label: "Assessment" },
       ];
+    } else if (projection) {
+      const recordedAt = report.metrics.find(item => item.source === "assessment" && item.id === "current_weight_kg")?.measuredAt
+        ?? report.assessment.recordedAt ?? report.assessment.completedAt;
+      const assessmentIndex = series.findIndex(item => item.assessmentId === report.assessment.id);
+      const baselineIndex = assessmentIndex >= 0 ? assessmentIndex
+        : series.findIndex(item => item.kg === projection.baselineWeightKg && item.date === recordedAt?.slice(0, 10));
+      actual = [...dated.filter((_, index) => index !== baselineIndex).slice(-3),
+        { weight: projection.baselineWeightKg, label: "Assessment" }];
     } else if (!actual.length && current !== null) {
       actual = [{ weight: current, label: "Assessment" }];
     }
   }
-  const projection = historicalOnly ? undefined : report.reportSections?.weightProjection;
-  if (!actual.length && projection) actual.push({ weight: projection.baselineWeightKg, label: "Assessment" });
   const points = projection
-    ? [...actual, { weight: projection.projectedWeightKg, label: "+14 days" }]
+    ? [...actual, { weight: projection.lossPercent === 0 ? projection.baselineWeightKg : projection.projectedWeightKg,
+      label: `+${projection.horizonDays} days` }]
     : actual;
   if (points.length < 2) return null;
   const displayMass = (weight: number) => report.weightDisplayUnit === "lb" ? kgToPounds(weight) : weight;
@@ -156,7 +164,9 @@ export function WeightTrajectory({ report, historicalOnly = false }: { report: G
       </g>)}
       <text x="27" y="148" fontSize="6.9" fill="#46606a">{report.weightDisplayUnit === "lb" ? "Weight (lb)" : "Weight (kg)"}</text>
     </svg>
-    {projection && <figcaption className="ar-small">{numberText.format(projection.lossPercent)}% projected weight loss over {projection.horizonDays} days.</figcaption>}
+    {projection && <figcaption className="ar-small">{projection.lossPercent === 0
+      ? `Weight projected to stay stable over ${projection.horizonDays} days.`
+      : `${numberText.format(projection.lossPercent)}% projected weight loss over ${projection.horizonDays} days.`}</figcaption>}
   </figure>;
 }
 
