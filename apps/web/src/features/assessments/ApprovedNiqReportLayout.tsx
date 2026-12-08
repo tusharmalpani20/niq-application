@@ -205,6 +205,7 @@ function AtAGlance({ report, completion }: { report: GeneratedReport; completion
   const bodyFat = report.metrics.find(item => item.source === "face_scan" && item.id === "body_fat");
   const planned = clinicalFact(report, "Planned treatment");
   const treatment = planned || clinicalFact(report, "Current treatment");
+  const currentCycle = !planned && clinicalFact(report, "Current cycle");
   const diagnosis = [clinicalFact(report, "Diagnosis"), clinicalFact(report, "Disease stage")].filter(Boolean).join(" · ");
   const metastasisSite = clinicalFact(report, "Metastasis site");
   const conditions = clinicalFact(report, "Other conditions");
@@ -232,7 +233,9 @@ function AtAGlance({ report, completion }: { report: GeneratedReport; completion
         <Fact label="Diagnosis" value={diagnosis} icon="diagnosis">
           {metastasisSite && <span className="ar-fact-value">Metastasis site: {metastasisSite}</span>}
         </Fact>
-        <Fact label={planned ? "Planned treatment" : "Treatment"} value={treatment} icon="therapy"/>
+        <Fact label={planned ? "Planned treatment" : "Treatment"} value={treatment} icon="therapy">
+          {currentCycle && <span className="ar-fact-value">Current cycle: {currentCycle}</span>}
+        </Fact>
         <Fact label="Co-morbidity" value={conditions} icon="comorbidity"/>
       </div>
       <ScoreGauge report={report}/>

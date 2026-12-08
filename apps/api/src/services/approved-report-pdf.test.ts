@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFaceScanAdditionalMetricGroups, type ApprovedFoodGuide, type ApprovedReportSections, type GeneratedReport } from "@niq/application-contracts";
+import { approvedReportEditorialSchema, approvedReportSectionsSchema, reportFaceScanAdditionalMetricGroups, type ApprovedFoodGuide, type ApprovedReportSections, type AssessmentFormManifest, type GeneratedReport } from "@niq/application-contracts";
 import { chromium } from "playwright-core";
 import sharp from "sharp";
 import { paginateApprovedReport, waitForApprovedReportMedia } from "../../../web/src/features/assessments/approved-report-pagination";
 import { compatibleRuleFoodExamples } from "../../../web/src/features/assessments/approved-report-diet";
+import { reportClinicalFacts } from "./generated-report";
 import { renderGeneratedReportHtml, renderGeneratedReportPdf } from "./report-pdf";
 
 const veryLongGuidance = Array.from({ length: 9 }, () => "Retain the approved care guidance and each condition attached to the advice.").join(" ");
@@ -85,6 +86,28 @@ const report: GeneratedReport = {
   artifact: null,
 };
 const brand = { name: "Fixture Clinic", primaryColor: "#155d61" };
+
+test("the treatment summary prints the submitted cycle number only for current treatment", async () => {
+  const chemotherapy = "current_cancer_treatment_chemotherapy";
+  const manifest: AssessmentFormManifest = {
+    version: "fixture", preConditioningStartPolicy: "relative_guidance",
+    sections: [{ id: "treatment", title: "Treatment", fields: [
+      { id: "current_cancer_treatment", label: "Current cancer treatment", kind: "multi_select", owner: "scoring",
+        source: "fixture", required: false, options: [{ id: chemotherapy, label: "Chemotherapy (Cytotoxic)" }] },
+      { id: "treatment_cycle_number", label: "Cycle number", kind: "text", owner: "application", source: "fixture", required: false },
+    ] }],
+  };
+  const current = { treatment_status: "treatment_status_under_treatment", current_cancer_treatment: [chemotherapy] };
+  const renderSummary = async (answers: Parameters<typeof reportClinicalFacts>[0]) => {
+    const html = await renderGeneratedReportHtml({ ...report, clinicalFacts: reportClinicalFacts(answers, manifest) }, brand);
+    return html.split('data-report-title="At a Glance"')[1]!.split('data-report-title=')[0]!;
+  };
+  expect(await renderSummary({ ...current, treatment_cycle_number: " 7 " }))
+    .toContain('Chemotherapy (Cytotoxic)</span><span class="ar-fact-value">Current cycle: 7</span>');
+  expect(await renderSummary({ ...current, treatment_cycle_number: "  ", chemotherapy_cycle_days: "21" })).not.toContain("Current cycle:");
+  expect(await renderSummary({ ...current, treatment_cycle_number: "2", treatment_status: "treatment_status_newly_diagnosed" }))
+    .not.toContain("Current cycle:");
+});
 
 test("approved report print assets and HTML share all sections and keep branding on the cover", async () => {
   const html = await renderGeneratedReportHtml(report, brand);

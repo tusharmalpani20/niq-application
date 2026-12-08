@@ -247,11 +247,15 @@ export function reportClinicalFacts(answers: FormAnswers, manifest: AssessmentFo
     add("Metastasis site", answers.metastasis_site === "others" ? value(answers.metastasis_other) : selected("metastasis_site"));
   }
   add("Treatment status", selected("treatment_status"));
+  const newlyDiagnosed = answers.treatment_status === "treatment_status_newly_diagnosed";
   const plannedStart = manifest.preConditioningStartPolicy === "relative_guidance" ? undefined : value(answers.planned_treatment_start_date);
   const treatmentIsPlanned = manifest.preConditioningStartPolicy === "relative_guidance"
-    ? answers.treatment_status === "treatment_status_newly_diagnosed"
+    ? newlyDiagnosed
     : Boolean(plannedStart && assessmentDate && plannedStart > assessmentDate);
-  add(treatmentIsPlanned ? "Planned treatment" : "Current treatment", selectedList("current_cancer_treatment"));
+  const treatment = selectedList("current_cancer_treatment");
+  add(treatmentIsPlanned ? "Planned treatment" : "Current treatment", treatment);
+  if (treatment && !treatmentIsPlanned && !newlyDiagnosed)
+    add("Current cycle", value(answers.treatment_cycle_number));
   if (plannedStart) {
     const date = new Date(`${plannedStart}T00:00:00Z`);
     if (!Number.isNaN(date.valueOf()))
