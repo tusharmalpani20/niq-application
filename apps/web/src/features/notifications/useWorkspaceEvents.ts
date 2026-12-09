@@ -9,7 +9,6 @@ const scopes = new Set<WorkspaceChange["scope"]>(["assessment", "patient", "faci
 
 export function useWorkspaceEvents(organizationId: string) {
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
     let source: EventSource | null = null;
     const onChange = (event: MessageEvent) => {
       try {
@@ -25,9 +24,11 @@ export function useWorkspaceEvents(organizationId: string) {
     const onOpen = () => { if (connected) catchUp(); connected = true; };
     const connect = () => {
       if (source || document.visibilityState !== "visible") return;
-      source = new EventSource(`/api/v1/organizations/${encodeURIComponent(organizationId)}/live`, { withCredentials: true });
-      source.addEventListener("change", onChange);
-      source.addEventListener("open", onOpen);
+      if (typeof EventSource !== "undefined") {
+        source = new EventSource(`/api/v1/organizations/${encodeURIComponent(organizationId)}/live`, { withCredentials: true });
+        source.addEventListener("change", onChange);
+        source.addEventListener("open", onOpen);
+      }
       catchUp();
     };
     const onVisibility = () => {

@@ -9,6 +9,8 @@ import { ServiceError } from "./application";
 import { notificationKinds, notificationMessage, type NotificationKind } from "./notification-messages";
 import { isCurrentAssessmentOwner } from "./assessment-access";
 import { reviewState } from "./clinical-review-state";
+import { patientDataKey } from "../security/patient-data";
+import { loadReportPdfAvailability } from "./report-pdf-availability";
 
 export type WorkspaceScope = "assessment" | "patient" | "facility" | "users" | "organization";
 export type NotificationRecipient = { membershipId: string; kind: NotificationKind; reference: string };
@@ -22,7 +24,8 @@ export function notificationStillRelevant(workflow: AssessmentWorkflowService, r
     case "REVIEW_RETURNED":
     case "CORRECTION_ASSIGNED": return ["DRAFT", "SCORED", "SCORING_PENDING", "SCORING_UNAVAILABLE"].includes(row.status) && owner;
     case "OWNER_TRANSFERRED": return ["DRAFT", "SCORED", "SCORING_PENDING", "SCORING_UNAVAILABLE"].includes(row.status) && owner;
-    case "REVIEW_COMPLETED": return row.status === "COMPLETED";
+    case "REVIEW_COMPLETED":
+    case "REPORT_READY": return row.status === "COMPLETED";
     case "SCORING_FAILED": return row.status === "SCORING_UNAVAILABLE" && owner;
     case "SCAN_FAILED": return row.status !== "COMPLETED" && owner;
   }
@@ -87,9 +90,20 @@ export class WorkspaceNotificationService {
     for (const row of rows) {
       if (!await this.notificationVisible(actor, organizationId, row.assessmentId, row.kind)) continue;
       const { title, body } = notificationMessage(row.kind as NotificationKind, "inApp", row.reference);
-      visible.push({ id: row.id, kind: row.kind, title, body, href: `/assessments/${row.reference}`, createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null });
+      visible.push({ id: row.id, kind: row.kind, title, body, assessmentId: row.assessmentId, reference: row.reference, createdAt: row.createdAt.toISOString(), readAt: row.readAt?.toISOString() ?? null });
     }
-    return { items: visible, unreadCount: visible.filter(item => !item.readAt).length };
+    const canOfferDownload = (kind: string) => kind === "REVIEW_COMPLETED" || kind === "REPORT_READY";
+    const completed = [...new Set(visible.filter(item => canOfferDownload(item.kind)).map(item => item.assessmentId))];
+    const pdfAvailability = completed.length
+      ? await loadReportPdfAvailability(this.db, organizationId, completed, patientDataKey(this.workflow.config.PATIENT_DATA_ENCRYPTION_KEY, this.workflow.config.SESSION_SECRET))
+      : new Map<string, boolean>();
+    return {
+      items: visible.map(({ assessmentId, reference, ...item }) => ({
+        ...item, href: `/assessments/${reference}`,
+        ...(canOfferDownload(item.kind) && pdfAvailability.get(assessmentId) ? { reportReference: reference } : {}),
+      })),
+      unreadCount: visible.filter(item => !item.readAt).length,
+    };
   }
 
   async markRead(actor: Principal, organizationId: string, id: string) {

@@ -854,14 +854,17 @@ export class GeneratedReportService {
       if(!updated)throw new ServiceError("CONFLICT","The report changed before approval.");
       await this.service.audit(tx,actor,context,id,"GENERATED_REPORT_APPROVED",{reportId:row.id,revision,sha256:artifact!.sha256,
         submissionId:data.assessment.submissionId,scoreRevision:data.assessment.scoreRevision,ruleChecksum:data.assessment.checksum,runId:data.runId,model:data.model,promptVersion:data.promptVersion});
-      await publishWorkspaceChange(tx,{organizationId:org,scope:"assessment",assessmentId:id});
+      await publishWorkspaceChange(tx,{organizationId:org,scope:"assessment",assessmentId:id,
+        recipients:[{membershipId:actor.membershipId,kind:"REPORT_READY",reference:data.assessment.reference}]});
       return [updated];
     });
     return {report:await this.dto(saved!,assessment)};
   }
+  private finalApproval(assessment: WorkflowRow) {
+    return [...reviewState(this.service, assessment).history].reverse().find(event => event.action === "COMPLETE");
+  }
   private async automaticActor(assessment:WorkflowRow):Promise<Principal> {
-    const review=reviewState(this.service,assessment);
-    const completion=[...review.history].reverse().find(event=>event.action==="COMPLETE");
+    const completion=this.finalApproval(assessment);
     if(!completion) throw new ServiceError("CONFLICT","Final clinical approval is missing.");
     return {organizationId:assessment.organizationId,membershipId:completion.actor.membershipId,
       displayName:completion.actor.displayName,role:completion.actor.role,userId:"",email:"",platformRole:"USER"};
@@ -925,7 +928,9 @@ export class GeneratedReportService {
           .where(eq(generatedReports.id,row.id));
         await this.service.audit(tx,actor,context,row.assessmentId,"GENERATED_REPORT_READY",{reportId:row.id,revision:current.revision,
           sha256:hash,runId:report.runId,ruleChecksum:report.assessment.checksum,model:report.model,promptVersion:report.promptVersion});
-        await publishWorkspaceChange(tx,{organizationId:row.organizationId,scope:"assessment",assessmentId:row.assessmentId});
+        const approval = this.finalApproval(currentAssessment);
+        await publishWorkspaceChange(tx,{organizationId:row.organizationId,scope:"assessment",assessmentId:row.assessmentId,
+          recipients: approval ? [{membershipId:approval.actor.membershipId,kind:"REPORT_READY",reference:report.assessment.reference}] : []});
       });
     } catch(error) {
       const reviewRequired=error instanceof AutomaticReportReviewRequired;

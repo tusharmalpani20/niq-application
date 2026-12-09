@@ -4,6 +4,7 @@ export type InboxItem = {
   title: string;
   body: string;
   href: string | null;
+  reportReference?: string;
   createdAt: string;
   readAt: string | null;
 };

@@ -1,7 +1,7 @@
 /** One catalog supplies every delivery channel. Clinical details stay behind sign-in. */
 export const notificationKinds = [
   "REVIEW_AVAILABLE", "REVIEW_ASSIGNED", "REVIEW_RETURNED", "CORRECTION_ASSIGNED",
-  "REVIEW_COMPLETED", "OWNER_TRANSFERRED", "SCORING_FAILED", "SCAN_FAILED",
+  "REVIEW_COMPLETED", "REPORT_READY", "OWNER_TRANSFERRED", "SCORING_FAILED", "SCAN_FAILED",
 ] as const;
 export type NotificationKind = typeof notificationKinds[number];
 
@@ -10,35 +10,39 @@ type Template = { inApp: (reference: string) => Message; push: Message };
 
 const templates: Record<NotificationKind, Template> = {
   REVIEW_AVAILABLE: {
-    inApp: reference => ({ title: "Review available", body: `${reference} is ready for clinical review.` }),
+    inApp: reference => ({ title: "Ready for review", body: `${reference} is waiting in the clinical review queue.` }),
     push: { title: "Review available", body: "A clinical review is ready in NIQ." },
   },
   REVIEW_ASSIGNED: {
-    inApp: reference => ({ title: "Review assigned to you", body: `${reference} is ready for your review.` }),
+    inApp: reference => ({ title: "Review assigned", body: `You've been assigned to review ${reference}.` }),
     push: { title: "Review assigned", body: "You have a clinical review in NIQ." },
   },
   REVIEW_RETURNED: {
-    inApp: reference => ({ title: "Corrections requested", body: `${reference} was returned for correction.` }),
+    inApp: reference => ({ title: "Corrections requested", body: `Update ${reference} and send it back for review.` }),
     push: { title: "Corrections requested", body: "An assessment needs your attention in NIQ." },
   },
   CORRECTION_ASSIGNED: {
-    inApp: reference => ({ title: "Corrections assigned to you", body: `${reference} needs your corrections.` }),
+    inApp: reference => ({ title: "Corrections assigned", body: `You're now responsible for correcting ${reference}.` }),
     push: { title: "Corrections assigned", body: "An assessment needs your attention in NIQ." },
   },
   REVIEW_COMPLETED: {
-    inApp: reference => ({ title: "Review completed", body: `Clinical review of ${reference} is complete.` }),
+    inApp: reference => ({ title: "Assessment approved", body: `See the final clinical review for ${reference}.` }),
     push: { title: "Review completed", body: "A clinical review is complete in NIQ." },
   },
+  REPORT_READY: {
+    inApp: reference => ({ title: "PDF ready", body: `The report for ${reference} is ready to download.` }),
+    push: { title: "PDF ready", body: "An assessment report is ready to download in NIQ." },
+  },
   OWNER_TRANSFERRED: {
-    inApp: reference => ({ title: "Assessment assigned to you", body: `${reference} is now assigned to you.` }),
+    inApp: reference => ({ title: "Assessment assigned", body: `You're now responsible for ${reference}.` }),
     push: { title: "Assessment assigned", body: "You have an assessment to work on in NIQ." },
   },
   SCORING_FAILED: {
-    inApp: reference => ({ title: "Scoring needs attention", body: `Scoring for ${reference} could not be completed.` }),
+    inApp: reference => ({ title: "Scoring stopped", body: `Open ${reference} to check why scoring didn't finish.` }),
     push: { title: "Scoring needs attention", body: "An assessment needs your attention in NIQ." },
   },
   SCAN_FAILED: {
-    inApp: reference => ({ title: "Vital IQ needs attention", body: `The Vital IQ measurement for ${reference} needs attention.` }),
+    inApp: reference => ({ title: "Vital IQ needs attention", body: `Check the Vital IQ measurement on ${reference}.` }),
     push: { title: "Vital IQ needs attention", body: "An assessment needs your attention in NIQ." },
   },
 };

@@ -259,7 +259,7 @@
   .workspace-search { grid-column: 1; grid-row: 2; width: 100%; max-width: none; }
   .workspace-header-actions > .notification-bell { grid-column: 2; grid-row: 2; }
   .workspace-account { grid-column: 3; grid-row: 2; }
-  #notification-inbox { position: fixed; top: 5.75rem; right: .75rem; }
+  #notification-inbox { position: fixed; top: calc(100% + .45rem); right: 0; width: min(24rem, 100%); }
   :is(.admin-workspace, .client-workspace) .content { padding-top: calc(8.5rem + env(safe-area-inset-top)); }
 }
 @media (max-width: 640px) {
