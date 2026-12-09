@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createApp } from "./app";
-import type { ApplicationService, Principal } from "./services/application";
+import { ServiceError, type ApplicationService, type Principal } from "./services/application";
 import type { AssessmentWorkflowService } from "./services/assessment-workflow";
 
 const actor: Principal = { userId: "01J00000000000000000000001", organizationId: "01J00000000000000000000002", membershipId: "01J00000000000000000000003", email: "qa@example.invalid", displayName: "QA", role: "OTHER_MEDICAL", platformRole: "USER" };
@@ -17,6 +17,32 @@ test("assessment reads require a session and are never publicly cached", async (
   const response = await app.request(path, { headers: { cookie: "niq_session=valid" } });
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
+});
+test("PDF status is available outside diagnostics and requires access to the assessment", async () => {
+  const service = { authenticate: async (token: string) => token === "valid" ? actor : null } as ApplicationService;
+  let authorized = false;
+  const workflow = {
+    clinicalActor: (principal: Principal, org: string, permission: string) => {
+      expect(principal).toEqual(actor);
+      expect(org).toBe(actor.organizationId);
+      expect(permission).toBe("assessments.read");
+    },
+    authorize: async (_principal: Principal, _org: string, assessmentId: string) => {
+      expect(assessmentId).toBe(path.split("/").at(-1)!);
+      if (!authorized) throw new ServiceError("NOT_FOUND", "Assessment not found.");
+      return { status: "DRAFT" };
+    },
+  } as unknown as AssessmentWorkflowService;
+  const app = createApp({ allowedOrigin: "http://localhost:5173", authMode: "local", checkDatabase: async () => true, service, assessmentWorkflow: workflow });
+  const route = `${path}/generated-report/pdf-status`;
+  const headers = { cookie: "niq_session=valid" };
+  expect((await app.request(route)).status).toBe(401);
+  expect((await app.request(route, { headers })).status).toBe(404);
+  authorized = true;
+  const response = await app.request(route, { headers });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({ status: "UNAVAILABLE" });
 });
 test("assessment mutations reject foreign origins and oversized answer bodies before the service", async () => {
   const { app, saves } = harness();

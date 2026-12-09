@@ -464,6 +464,22 @@ test("assessment rows offer a status-aware action to open the assessment", async
   });
 });
 
+test("only a pending report shows the PDF generation status in the desktop and mobile lists", async () => {
+  const items = [
+    { ...records[0]!, status: "COMPLETED", completedAt: date, pdfStatus: "GENERATING" },
+    { ...records[1]!, status: "COMPLETED", completedAt: date, pdfStatus: "UNAVAILABLE" },
+  ];
+  await renderAssessments("/assessments?tab=completed", items, () => {
+    const list = document.querySelector('[aria-label="Assessments"]');
+    const pending = list?.querySelector('tr:has(a[href="/assessments/ASM-000001"])');
+    expect(pending?.querySelector('[role="status"]')?.textContent).toBe("Generating PDF");
+    expect(pending?.querySelector('[role="status"] svg')).not.toBeNull();
+    expect(list?.querySelector<HTMLButtonElement>('button[aria-label="Download PDF for ASM-000002"]')?.disabled).toBe(true);
+    const mobile = document.querySelector('.assessment-mobile-card:has(a[href="/assessments/ASM-000001"])');
+    expect(mobile?.querySelector('[role="status"]')?.textContent).toBe("Generating PDF");
+  });
+});
+
 test("completed assessment rows and mobile cards offer an enabled saved PDF download", async () => {
   const completed = { ...records[0]!, status: "COMPLETED", completedAt: date, pdfAvailable: true };
   await renderAssessments("/assessments?tab=completed", [completed], () => {

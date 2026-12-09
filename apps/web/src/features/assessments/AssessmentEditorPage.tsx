@@ -104,7 +104,7 @@ function AssessmentEditor({ organizationId, userId, assessmentId, role, developm
         const latest = liveState.current;
         if (inProgress(latest)) return;
         if (latest.record && value.revision < latest.record.revision) return;
-        if (latest.record && value.revision === latest.record.revision && value.status === latest.record.status && value.updatedAt === latest.record.updatedAt && value.isPriority === latest.record.isPriority && JSON.stringify(value.patient) === JSON.stringify(latest.record.patient)) return;
+        if (latest.record && value.revision === latest.record.revision && value.status === latest.record.status && value.updatedAt === latest.record.updatedAt && value.isPriority === latest.record.isPriority && value.pdfAvailable === latest.record.pdfAvailable && JSON.stringify(value.patient) === JSON.stringify(latest.record.patient)) return;
         setRecord(value);
         setAnswers(value.status === "DRAFT" ? clearInactiveAssessmentAnswers(value.manifest, value.answers) : value.answers);
         const units = value.measurementUnits ?? readMeasurementUnits(organizationId, userId, value.id);

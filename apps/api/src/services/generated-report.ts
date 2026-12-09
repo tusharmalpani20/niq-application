@@ -1,12 +1,14 @@
 import { captureOperationalFailure } from "../monitoring";
 import { publishWorkspaceChange } from "./workspace-notifications";
+import { loadReportPdfAvailability } from "./report-pdf-availability";
 import { reportSourceFingerprint } from "./report-source-fingerprint";
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNull, lt, ne, or, lte, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, or, lte, like, sql } from "drizzle-orm";
+import type { Database } from "../db/client";
 import { createEntityId } from "@niq/application-domain";
 import { weightChange } from "../../../../packages/report-pdf/src/generated-report-format";
 import { APPROVED_REPORT_FORMAT, assessmentOptionDisplayLabel, formatAssessmentReference, getAssessmentAnswerCoverage, hasPermission, reportBrandingPayload, type AssessmentFormManifest, type FaceScanSession, type FormAnswers } from "@niq/application-contracts";
-import type { GeneratedReport, GeneratedReportSection, GeneratedNarrative } from "../../../../packages/contracts/src/generated-report";
+import type { GeneratedReport, GeneratedReportSection, GeneratedNarrative, ReportPdfStatus } from "../../../../packages/contracts/src/generated-report";
 import { assessmentScoreResultSchema, type AssessmentPatient } from "../../../../packages/contracts/src/assessment-workflow";
 import { assessmentFaceScans, assessmentInitializations, assessmentSubmissions, assessments, facilities, generatedReportArtifacts, generatedReports, organizationBrandAssets, organizations } from "../db/schema";
 import { decryptPatientBytes, encryptPatientBytes, patientDataKey } from "../security/patient-data";
@@ -26,6 +28,8 @@ export const reportDefersPdf = (requestKey: string) => /(?:^|:)html-review(?:$|:
 export const preserveReportPdfHold = (requestKey: string, previousKey: string) => reportDefersPdf(previousKey) && !reportDefersPdf(requestKey) ? `${requestKey}:html-review` : requestKey;
 export const reportPredecessorId = (requestKey: string) => requestKey.match(/:(?:recovery|predecessor):([A-Za-z0-9]+)(?::html-review)?$/)?.[1];
 export const REPORT_REVIEW_REQUIRED = "REVIEW_REQUIRED";
+const awaitingAutomaticReportReview = (row: Pick<ReportRow, "requestKey" | "failureCode" | "status">) =>
+  !reportDefersPdf(row.requestKey) && row.failureCode === REPORT_REVIEW_REQUIRED && ["DRAFT", "FAILED"].includes(row.status);
 class AutomaticReportReviewRequired extends Error {
   constructor() { super("Generated content requires clinical review before a PDF can be issued."); }
 }
@@ -72,6 +76,31 @@ export function publicReportGeneration(status: string, failureCode: string | nul
   if (status === "FAILED") return { status: "FAILED", failureCode };
   if (issues.length) return { status: "FAILED", failureCode: REPORT_REVIEW_REQUIRED };
   return { status: status === "READY" || status === "APPROVED" || status === "DRAFT" && reportDefersPdf(requestKey) ? "READY" : status === "FAILED" ? "FAILED" : status === "QUEUED" ? "QUEUED" : "GENERATING", failureCode };
+}
+
+/** Resolve the latest job only for the permitted assessments on the current page. */
+export async function loadReportPdfStatuses(db: Database, org: string, assessmentIds: string[], key: Buffer): Promise<Map<string, ReportPdfStatus>> {
+  const statuses = new Map<string, ReportPdfStatus>();
+  if (!assessmentIds.length) return statuses;
+  const rows = await db.selectDistinctOn([generatedReports.assessmentId], {
+    assessmentId: generatedReports.assessmentId, status: generatedReports.status, requestKey: generatedReports.requestKey,
+    failureCode: generatedReports.failureCode, nextAttemptAt: generatedReports.nextAttemptAt,
+  }).from(generatedReports).innerJoin(assessments, and(eq(assessments.organizationId, generatedReports.organizationId),
+    eq(assessments.id, generatedReports.assessmentId), eq(assessments.currentSubmissionId, generatedReports.submissionId), eq(assessments.status, "COMPLETED")))
+    .where(and(eq(generatedReports.organizationId, org), inArray(generatedReports.assessmentId, assessmentIds)))
+    .orderBy(generatedReports.assessmentId, desc(generatedReports.createdAt), desc(generatedReports.id));
+  const available = await loadReportPdfAvailability(db, org, assessmentIds, key);
+  for (const id of assessmentIds) statuses.set(id, available.get(id) ? "READY" : "UNAVAILABLE");
+  for (const row of rows) {
+    if (available.get(row.assessmentId) || row.status === "STALE") continue;
+    if (awaitingAutomaticReportReview(row) || row.status === "FAILED" && row.nextAttemptAt) {
+      statuses.set(row.assessmentId, "GENERATING");
+      continue;
+    }
+    const { status } = publicReportGeneration(row.status, row.failureCode, [], row.requestKey);
+    if (status !== "READY") statuses.set(row.assessmentId, status === "FAILED" ? "FAILED" : "GENERATING");
+  }
+  return statuses;
 }
 
 export function assertReportPdfDownloadable(issues: string[]) {
@@ -423,11 +452,17 @@ export class GeneratedReportService {
     }
     // Legacy automatic reports retain their recovery behavior. An explicit
     // HTML review attempt is bounded and must not silently reserve a new run.
-    const awaitingRecovery=!reportDefersPdf(row.requestKey) && row.failureCode===REPORT_REVIEW_REQUIRED && ["DRAFT","FAILED"].includes(row.status);
+    const awaitingRecovery=awaitingAutomaticReportReview(row);
     const generation=awaitingRecovery ? {status:"QUEUED" as const,failureCode:null} : publicReportGeneration(row.status,row.failureCode,issues,row.requestKey);
     const report=row.content && generation.status==="READY" ? await this.chartView(await this.dto(row,assessment),actor,assessment):null;
     return {report:report?.status==="APPROVED"?{...report,status:"READY"}:report,
       generation};
+  }
+  async pdfStatus(actor: Principal, org: string, id: string): Promise<ReportPdfStatus> {
+    const assessment = await this.clinical(actor, org, id);
+    if (assessment.status !== "COMPLETED" || !assessment.currentSubmissionId) return "UNAVAILABLE";
+    const key = patientDataKey(this.service.config.PATIENT_DATA_ENCRYPTION_KEY, this.service.config.SESSION_SECRET);
+    return (await loadReportPdfStatuses(this.service.db, org, [id], key)).get(id) ?? "UNAVAILABLE";
   }
   private async predecessorDecision(row: ReportRow): Promise<ReportData["decision"] | undefined> {
     // Explicit regeneration and automatic recovery retain the clinician's

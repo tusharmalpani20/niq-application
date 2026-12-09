@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./byoc-setup";
 import { membershipRoleSchema } from "./roles";
+import { reportPdfStatusSchema } from "./generated-report";
 export * from "./roles";
 export * from "./assessment-form";
 export * from "./assessment-form-validation";
@@ -494,6 +495,7 @@ export const assessmentStatusSchema = z.enum([
 
 export const assessmentSummarySchema = z.object({
   pdfAvailable: z.boolean().optional(),
+  pdfStatus: reportPdfStatusSchema.optional(),
   id: idSchema,
   reference: z.string().regex(/^ASM-[0-9]{6,}$/),
   serialNumber: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),

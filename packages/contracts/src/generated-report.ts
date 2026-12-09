@@ -51,6 +51,9 @@ export type GeneratedNarrative = {
   /** Food safety instructions belong in Recommendations. */
   foodSafetyAdvice?: string;
 };
+export const reportPdfStatusSchema = z.enum(["GENERATING", "READY", "FAILED", "UNAVAILABLE"]);
+export type ReportPdfStatus = z.infer<typeof reportPdfStatusSchema>;
+
 export type GeneratedReportSection = {
   id: string;
   kind: "nutrition" | "radiotherapy" | "product" | "comorbidity" | "toxicity" | "treatment";
