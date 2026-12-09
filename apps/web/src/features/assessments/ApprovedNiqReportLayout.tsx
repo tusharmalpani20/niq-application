@@ -794,7 +794,10 @@ function SupplementPhaseMap({ report, plan }: { report: GeneratedReport; plan: S
           {(products.length > 0 || duration) && <p className="ar-product-stage-caption">
             {[products.length > 0 && phasesByStage[stage], courseLength ? `Course duration: ${courseLength}` : duration].filter(Boolean).join(" · ")}
           </p>}
-          {stage === plan.stage && <span className="ar-product-current">Current phase · {phasesByStage[stage]}</span>}
+          {stage === plan.stage && <span className="ar-product-current">
+            <span className="ar-product-current-arrow" aria-hidden="true"/>
+            Current phase · {phasesByStage[stage]}
+          </span>}
         </li>;
       })}
     </ol>

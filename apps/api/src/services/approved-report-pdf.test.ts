@@ -1505,17 +1505,27 @@ test("approved supplement table displays matched catalog images before the patie
     await page.emulateMedia({ media: "print" });
     await page.evaluate(waitForApprovedReportMedia, undefined);
     await page.evaluate(paginateApprovedReport, undefined);
-    const contents = await page.evaluate(() => ({
-      titles: [...document.querySelectorAll(".ar-page")].map(sheet => sheet.getAttribute("aria-label")),
-      images: [...document.querySelectorAll<HTMLImageElement>(".ar-products-table img")].map(element => ({ alt: element.alt, width: element.naturalWidth })),
-      phase: document.querySelector(".ar-product-stage[aria-current=step] b")?.textContent,
-      phaseMarkerAlignment: getComputedStyle(document.querySelector(".ar-product-current")!).justifyContent,
-      schedule: document.querySelector(".ar-product-schedule")?.textContent,
-      products: document.querySelector(".ar-products-table")?.textContent,
-    }));
+    const contents = await page.evaluate(() => {
+      const activePhase = document.querySelector(".ar-product-stage[aria-current=step]");
+      const productBox = activePhase?.querySelector("b");
+      const box = productBox?.getBoundingClientRect();
+      const arrow = activePhase?.querySelector(".ar-product-current-arrow")?.getBoundingClientRect();
+      return {
+        titles: [...document.querySelectorAll(".ar-page")].map(sheet => sheet.getAttribute("aria-label")),
+        images: [...document.querySelectorAll<HTMLImageElement>(".ar-products-table img")].map(element => ({ alt: element.alt, width: element.naturalWidth })),
+        phase: productBox?.textContent,
+        phaseLabel: activePhase?.querySelector(".ar-product-current")?.textContent,
+        phaseArrow: box && arrow ? { height: arrow.height, offset: arrow.x + arrow.width / 2 - (box.x + box.width / 2) } : null,
+        schedule: document.querySelector(".ar-product-schedule")?.textContent,
+        products: document.querySelector(".ar-products-table")?.textContent,
+      };
+    });
     expect(contents.images).toEqual([{ alt: "Product with image", width: 24 }]);
     expect(contents.phase).toBe("Before treatment");
-    expect(contents.phaseMarkerAlignment).toBe("center");
+    expect(contents.phaseLabel).toBe("Current phase · Before treatment");
+    expect(contents.phaseArrow).not.toBeNull();
+    expect(contents.phaseArrow?.height).toBeGreaterThan(0);
+    expect(contents.phaseArrow?.offset).toBeCloseTo(0, 1);
     expect(contents.schedule).toContain("When to start");
     expect(contents.schedule).toContain("You can start these supplements 15 days before your treatment.");
     expect(contents.products).not.toContain("15 days before");
