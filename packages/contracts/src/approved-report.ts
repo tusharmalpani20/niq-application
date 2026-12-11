@@ -59,10 +59,12 @@ export const approvedReportSectionsSchema = z.object({
   version: z.literal(1),
   productPhaseMap: z.object({
     commonProducts: z.array(label).max(20),
+    surgicalProduct: label.optional(),
     phases: z.array(z.object({
       stage: z.enum(["pre_conditioning", "during_treatment", "post_treatment"]),
       products: z.array(label).max(20),
       duration: text.optional(),
+      hideCurrentMarker: z.literal(true).optional(),
     })).min(1).max(3).refine(phases => new Set(phases.map(phase => phase.stage)).size === phases.length,
       "Each treatment phase can appear once"),
   }).optional(),

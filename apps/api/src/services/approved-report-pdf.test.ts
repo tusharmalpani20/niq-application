@@ -1570,6 +1570,92 @@ test("approved supplement table displays matched catalog images before the patie
   expect(productTable).not.toContain("Recovery phase product");
 }, 30_000);
 
+test("EON phase-map exceptions hide only the affected marker and keep display names out of prescriptions", async () => {
+  const phases = [
+    { stage: "pre_conditioning", products: ["Es Fortitude Nourish"] },
+    { stage: "during_treatment", products: ["Es Fortitude Protect"] },
+    { stage: "post_treatment", products: ["Es Fortitude Recover"] },
+  ] as const;
+  const cases = [
+    { stage: "pre_conditioning", label: "Es Fortitude Nourish", exception: "pre_conditioning" },
+    { stage: "during_treatment", label: "Es Fortitude Protect", exception: "during_treatment" },
+    { stage: "during_treatment", label: "Es Fortitude Protect", exception: "pre_conditioning" },
+  ] as const;
+  for (const { stage, label, exception } of cases) {
+    const productPhaseMap = { commonProducts: ["Es-Invigour"], phases: phases.map(phase => ({
+      ...phase, ...(phase.stage === exception ? { hideCurrentMarker: true } : {}),
+    })) };
+    const reportWithException: GeneratedReport = {
+      ...report,
+      reportSections: approvedReportSectionsSchema.parse({ ...report.reportSections, productPhaseMap }),
+      productPlans: [{ id: "test-plan", stage, duration: "Scheduled course", items: [
+        { productName: "Es-Invigour", quantityPerDay: 2, unit: "sachet", timesPerDay: 2 },
+        ...(stage !== exception ? [{ productName: label, quantityPerDay: 1, unit: "sachet" }] : []),
+      ] }],
+    };
+    const html = await renderGeneratedReportHtml(reportWithException, brand);
+    const map = html.match(/<div[^>]*ar-product-phase[^>]*>[\s\S]*?<\/div>/)?.[0];
+    const table = html.match(/<table[^>]*ar-products-table[^>]*>[\s\S]*?<\/table>/)?.[0];
+    expect(map).toContain(`<b>${label}</b>`);
+    expect(map).toContain("</ol>");
+    expect(map).not.toContain("Scheduled course");
+    expect(html).toContain('<b>Plan notes</b><span>Scheduled course</span>');
+    expect(table).toContain("Es-Invigour");
+    expect(table).toContain("2 sachets");
+    expect(table).toContain("2 times per day");
+    if (stage === exception) {
+      expect(map).not.toContain("ar-product-current");
+      expect(map).not.toContain('aria-current="step"');
+      expect(table).not.toContain(label);
+    } else {
+      expect(map).toContain('aria-current="step"');
+      expect(map).toContain("Current phase · During treatment");
+      expect(table).toContain(label);
+      expect(table).not.toContain("Es Fortitude Nourish");
+    }
+    const pdf = await renderGeneratedReportPdf(reportWithException, brand);
+    expect(Buffer.from(pdf.subarray(0, 5)).toString()).toBe("%PDF-");
+  }
+}, 30_000);
+
+test("surgery maps place prescribed Liss WH beside Recover and hide the arrow for the vegetarian plan", async () => {
+  const phases = [
+    { stage: "pre_conditioning", products: ["Es Fortitude Nourish"] },
+    { stage: "during_treatment", products: ["Es Fortitude Protect"] },
+    { stage: "post_treatment", products: ["Es Fortitude Recover"] },
+  ];
+  for (const [productName, unit] of [["Es-Invigour", "sachet"], ["Liss WH", "level scoop"]] as const) {
+    const surgicalProduct = productName === "Liss WH" ? productName : undefined;
+    const surgeryReport: GeneratedReport = {
+      ...report,
+      reportSections: approvedReportSectionsSchema.parse({ ...report.reportSections, productPhaseMap: {
+        commonProducts: ["Es-Invigour"], phases, surgicalProduct,
+      } }),
+      productPlans: [{ id: "surgical-plan", stage: "surgical", duration: "30 days after surgery (through 2026-12-31)", items: [
+        { productName, quantityPerDay: 2, unit },
+      ] }],
+    };
+    const html = await renderGeneratedReportHtml(surgeryReport, brand);
+    const map = html.match(/<div[^>]*ar-product-phase[^>]*>[\s\S]*?<\/div>/)?.[0];
+    const table = html.match(/<table[^>]*ar-products-table[^>]*>[\s\S]*?<\/table>/)?.[0];
+    expect(map?.match(/<li[^>]*><b>([^<]+)<\/b>/g)?.map(item => item.match(/<b>([^<]+)<\/b>/)?.[1])).toEqual([
+      "Es Fortitude Nourish", "Es Fortitude Protect", "Es Fortitude Recover", ...(surgicalProduct ? [surgicalProduct] : []),
+    ]);
+    if (surgicalProduct) {
+      expect(map).toContain('ar-product-stage-surgical" aria-current="step"><b>Liss WH</b>');
+      expect(map).toContain("Current phase · Surgery and recovery");
+    } else {
+      expect(map).not.toContain('aria-current="step"');
+      expect(map).not.toContain("ar-product-current-arrow");
+      expect(table).not.toContain("Liss WH");
+    }
+    expect(html).toContain('<b>Course dates</b><span>30 days after surgery (through 2026-12-31)</span>');
+    expect(table).toContain(productName);
+    expect(table).toContain(`2 ${unit}s`);
+    expect(table).not.toContain("Es Fortitude Recover");
+  }
+});
+
 test("At a Glance continues a priority taller than one page without losing its rationale, actions or owner", async () => {
   const why = "Complete reason with attached qualifiers. ".repeat(180).trim();
   const firstAction = "Review this care action and its original conditions. ".repeat(204).trim();

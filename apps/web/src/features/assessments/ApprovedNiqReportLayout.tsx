@@ -777,24 +777,30 @@ function supplementQuantity({ quantityPerDay, unit }: SupplementPlan["items"][nu
 
 function SupplementPhaseMap({ report, plan }: { report: GeneratedReport; plan: SupplementPlan }) {
   const savedMap = report.reportSections?.productPhaseMap;
-  const phaseMap = savedMap?.phases.some(phase => phase.stage === plan.stage) ? savedMap : undefined;
-  const stages = plan.stage === "surgical" ? ["surgical"] as const : treatmentPhases;
+  const surgical = plan.stage === "surgical";
+  const phaseMap = surgical || savedMap?.phases.some(phase => phase.stage === plan.stage) ? savedMap : undefined;
+  const stages = surgical ? ["surgical"] as const : treatmentPhases;
   const phases = phaseMap?.phases.length ? phaseMap.phases
-    : stages.map(stage => ({ stage, products: [], duration: undefined }));
+    : stages.map(stage => ({ stage, products: [], duration: undefined, hideCurrentMarker: undefined }));
+  const surgicalProduct = surgical ? phaseMap?.surgicalProduct : undefined;
+  const displayedPhases = surgicalProduct
+    ? [...phases, { stage: "surgical" as const, products: [surgicalProduct], duration: undefined, hideCurrentMarker: undefined }]
+    : phases;
   return <div className="ar-product-phase" aria-label="EON Therapy phases">
     {!!phaseMap?.commonProducts.length && <p className="ar-product-base">
       <strong>{phaseMap.commonProducts.join(" · ")}</strong><span>Across treatment phases</span>
     </p>}
     <ol className="ar-product-stages">
-      {phases.map(({ stage, products, duration }) => {
+      {displayedPhases.map(({ stage, products, duration, hideCurrentMarker }) => {
         const courseLength = stage === "post_treatment" ? postTreatmentCourseLength(duration) : undefined;
+        const showCurrentMarker = stage === plan.stage && !hideCurrentMarker;
         return <li key={stage}
-          className={`ar-product-stage ar-product-stage-${stage}`} aria-current={stage === plan.stage ? "step" : undefined}>
+          className={`ar-product-stage ar-product-stage-${stage}`} aria-current={showCurrentMarker ? "step" : undefined}>
           <b>{products.length ? products.join(" · ") : phasesByStage[stage]}</b>
           {(products.length > 0 || duration) && <p className="ar-product-stage-caption">
             {[products.length > 0 && phasesByStage[stage], courseLength ? `Course duration: ${courseLength}` : duration].filter(Boolean).join(" · ")}
           </p>}
-          {stage === plan.stage && <span className="ar-product-current">
+          {showCurrentMarker && <span className="ar-product-current">
             <span className="ar-product-current-arrow" aria-hidden="true"/>
             Current phase · {phasesByStage[stage]}
           </span>}
