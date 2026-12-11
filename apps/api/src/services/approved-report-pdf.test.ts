@@ -1618,18 +1618,27 @@ test("EON phase-map exceptions hide only the affected marker and keep display na
   }
 }, 30_000);
 
-test("surgery maps place prescribed Liss WH beside Recover and hide the arrow for the vegetarian plan", async () => {
+test("surgery maps render supplement names and the current-phase arrow independently", async () => {
   const phases = [
     { stage: "pre_conditioning", products: ["Es Fortitude Nourish"] },
     { stage: "during_treatment", products: ["Es Fortitude Protect"] },
     { stage: "post_treatment", products: ["Es Fortitude Recover"] },
   ];
-  for (const [productName, unit] of [["Es-Invigour", "sachet"], ["Liss WH", "level scoop"]] as const) {
-    const surgicalProduct = productName === "Liss WH" ? productName : undefined;
+  const cases = [
+    { display: {}, tile: "", arrow: false, productName: "Es-Invigour", unit: "sachet" },
+    { display: { surgicalProduct: "Liss WH" }, tile: "Liss WH", arrow: true, productName: "Liss WH", unit: "level scoop" },
+    { display: { surgicalProducts: ["Liss WH", "Display-only supplement"], showSurgicalMarker: false },
+      tile: "Liss WH · Display-only supplement", arrow: false, productName: "Liss WH", unit: "level scoop" },
+    { display: { surgicalProducts: [], showSurgicalMarker: false },
+      tile: "", arrow: false, productName: "Es-Invigour", unit: "sachet" },
+    { display: { surgicalProducts: [], showSurgicalMarker: true },
+      tile: "Surgery and recovery", arrow: true, productName: "Liss WH", unit: "level scoop" },
+  ];
+  for (const { display, tile, arrow, productName, unit } of cases) {
     const surgeryReport: GeneratedReport = {
       ...report,
       reportSections: approvedReportSectionsSchema.parse({ ...report.reportSections, productPhaseMap: {
-        commonProducts: ["Es-Invigour"], phases, surgicalProduct,
+        commonProducts: ["Es-Invigour"], phases, ...display,
       } }),
       productPlans: [{ id: "surgical-plan", stage: "surgical", duration: "30 days after surgery (through 2026-12-31)", items: [
         { productName, quantityPerDay: 2, unit },
@@ -1639,20 +1648,21 @@ test("surgery maps place prescribed Liss WH beside Recover and hide the arrow fo
     const map = html.match(/<div[^>]*ar-product-phase[^>]*>[\s\S]*?<\/div>/)?.[0];
     const table = html.match(/<table[^>]*ar-products-table[^>]*>[\s\S]*?<\/table>/)?.[0];
     expect(map?.match(/<li[^>]*><b>([^<]+)<\/b>/g)?.map(item => item.match(/<b>([^<]+)<\/b>/)?.[1])).toEqual([
-      "Es Fortitude Nourish", "Es Fortitude Protect", "Es Fortitude Recover", ...(surgicalProduct ? [surgicalProduct] : []),
+      "Es Fortitude Nourish", "Es Fortitude Protect", "Es Fortitude Recover", ...(tile ? [tile] : []),
     ]);
-    if (surgicalProduct) {
-      expect(map).toContain('ar-product-stage-surgical" aria-current="step"><b>Liss WH</b>');
+    if (arrow) {
+      expect(map).toContain(`ar-product-stage-surgical" aria-current="step"><b>${tile}</b>`);
       expect(map).toContain("Current phase · Surgery and recovery");
     } else {
       expect(map).not.toContain('aria-current="step"');
       expect(map).not.toContain("ar-product-current-arrow");
-      expect(table).not.toContain("Liss WH");
     }
     expect(html).toContain('<b>Course dates</b><span>30 days after surgery (through 2026-12-31)</span>');
     expect(table).toContain(productName);
     expect(table).toContain(`2 ${unit}s`);
     expect(table).not.toContain("Es Fortitude Recover");
+    expect(table).not.toContain("Display-only supplement");
+    if (productName === "Es-Invigour") expect(table).not.toContain("Liss WH");
   }
 });
 

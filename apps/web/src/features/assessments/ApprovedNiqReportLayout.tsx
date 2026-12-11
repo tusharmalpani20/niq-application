@@ -782,9 +782,10 @@ function SupplementPhaseMap({ report, plan }: { report: GeneratedReport; plan: S
   const stages = surgical ? ["surgical"] as const : treatmentPhases;
   const phases = phaseMap?.phases.length ? phaseMap.phases
     : stages.map(stage => ({ stage, products: [], duration: undefined, hideCurrentMarker: undefined }));
-  const surgicalProduct = surgical ? phaseMap?.surgicalProduct : undefined;
-  const displayedPhases = surgicalProduct
-    ? [...phases, { stage: "surgical" as const, products: [surgicalProduct], duration: undefined, hideCurrentMarker: undefined }]
+  const surgicalProducts = phaseMap?.surgicalProducts ?? (phaseMap?.surgicalProduct ? [phaseMap.surgicalProduct] : []);
+  const showSurgicalMarker = phaseMap?.showSurgicalMarker ?? surgicalProducts.length > 0;
+  const displayedPhases = surgical && (surgicalProducts.length > 0 || showSurgicalMarker)
+    ? [...phases, { stage: "surgical" as const, products: surgicalProducts, duration: undefined, hideCurrentMarker: !showSurgicalMarker }]
     : phases;
   return <div className="ar-product-phase" aria-label="EON Therapy phases">
     {!!phaseMap?.commonProducts.length && <p className="ar-product-base">

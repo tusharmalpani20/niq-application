@@ -59,10 +59,13 @@ export const approvedReportSectionsSchema = z.object({
   version: z.literal(1),
   productPhaseMap: z.object({
     commonProducts: z.array(label).max(20),
+    /** Older generated reports stored a single surgery product with an implicit arrow. */
     surgicalProduct: label.optional(),
+    surgicalProducts: z.array(label).max(120).optional(),
+    showSurgicalMarker: z.boolean().optional(),
     phases: z.array(z.object({
       stage: z.enum(["pre_conditioning", "during_treatment", "post_treatment"]),
-      products: z.array(label).max(20),
+      products: z.array(label).max(120),
       duration: text.optional(),
       hideCurrentMarker: z.literal(true).optional(),
     })).min(1).max(3).refine(phases => new Set(phases.map(phase => phase.stage)).size === phases.length,
